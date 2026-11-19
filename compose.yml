@@ -47,8 +47,8 @@ services:
       - ./.agents/hermes.yaml:/home/agent/.hermes/config.yaml
       # *** GitHub App private key, outside the masked .secrets path
       - ./.secrets:/run/secrets:ro
-      # *** Benchmark datasets (.su/.segy/.dat/etc), never written by the agent
-      - ./benchmarks/data:/workspace/benchmarks/data:ro
+      # *** Demo and benchmark datasets (.su/.segy/.dat/etc), never written by the agent
+      - ./data:/workspace/data:ro
       - agent-claude:/home/agent/.claude
       - agent-venv:/home/agent/.venvs
       # *** Hermes home: holds state.db, which Hermes requires to be a real file directly

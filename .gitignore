@@ -38,6 +38,7 @@ venv.bak/
 .secrets/*
 !.secrets/.gitkeep
 
-# Benchmark datasets
-benchmarks/data/*
-!benchmarks/data/.gitkeep
+# Demo and benchmark datasets
+data/*
+!data/.gitkeep
+
