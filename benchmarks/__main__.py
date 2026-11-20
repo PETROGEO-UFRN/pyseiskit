@@ -1,8 +1,8 @@
-from .main.cases import CASES, BenchmarkCase
+from .cases.cases import CASES, BenchmarkCase
 from .main.runCase import runCase
 
-THREAD_GROUPS = [{10}]  # one performance core (0-11 here); 12-15 are slower efficiency cores
-REPETITIONS = 10
+THREAD_GROUPS = [{2, 4, 6, 8, 10}]  # one group, one hardware thread per performance core (0-11 here, sibling pairs 0+1, 2+3, ...); 12-15 are slower efficiency cores
+REPETITIONS = 100
 
 def validateDatasets(cases: list[BenchmarkCase]) -> None:
     # fail before any run, not halfway through the list
