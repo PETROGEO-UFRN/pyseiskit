@@ -7,7 +7,7 @@ from ..engines.CPUEngine import ThreadGroupType, runCaseOnThreadGroups
 from ..engines.pyseiskitEngine import runPyseiskitEngine
 from ..engines.SUEngine import runSUEngine
 from ..perf.PerformanceTelemetry import PerformanceTelemetry
-from ..cases.cases import BenchmarkCase
+from ..cases.BenchmarkCase import BenchmarkCase
 
 def __printSummary(name: str, telemetry: PerformanceTelemetry) -> None:
     records = telemetry.records

@@ -9,6 +9,35 @@ from .gainCasesFactories import (
     getAGCCases,
     getGAGCCases,
 )
+from .normalizationCasesFactories import (
+	getMaxNormalizationCases,
+	getRMSNormalizationCases,
+	getMedianNormalizationCases,
+	getBalanceMedianNormalizationCases,
+)
+from .clipCasesFactories import (
+	getPercentileClipCases,
+	getAbsoluteClipCases,
+	getAsymmetricClipCases,
+)
+from .fkCasesFactories import (
+	getFKSpectrumCases,
+	getFKInverseCases,
+	getFKDipFilterCases,
+	getFKMuteCases,
+	getFKTaperedMuteCases,
+)
+from .velocityModelCasesFactories import (
+	getMovingAverageSmoothingCases,
+)
+from .sourceDataCasesFactories import (
+	getRescaleDataForWiggleCases,
+	getWiggleLinesDataCases,
+	getWigglePatchesDataCases,
+)
+from .applyGainsCasesFactories import (
+	getApplyGainsCases,
+)
 
  # the SU pipe that gives the same result, read from stdin
 
@@ -22,17 +51,31 @@ CASES = [
 	*getGAGCCases(),
 
     # *** Normalization Cases
-	# todo: implement
+	*getMaxNormalizationCases(),
+	*getRMSNormalizationCases(),
+	*getMedianNormalizationCases(),
+	*getBalanceMedianNormalizationCases(),
 
     # *** Clip Cases
-	# todo: implement
+	*getPercentileClipCases(),
+	*getAbsoluteClipCases(),
+	*getAsymmetricClipCases(),
 
     # *** FK Cases
-	# todo: implement
+	*getFKSpectrumCases(),
+	*getFKInverseCases(),
+	*getFKDipFilterCases(),
+	*getFKMuteCases(),
+	*getFKTaperedMuteCases(),
 
-    # *** Velocity Model Cases (have real equivalent su pipe to compare?) 
-	# todo: implement
+    # *** Velocity Model Cases (SU: the velocityModel demo's suconv + sumix box mean)
+	*getMovingAverageSmoothingCases(),
 
-    # *** sourceData (have real equivalent su pipe to compare?) 
-	# todo: implement
+    # *** sourceData Cases (SU: supswigb draws the wiggles itself, the closest work)
+	*getRescaleDataForWiggleCases(),
+	*getWiggleLinesDataCases(),
+	*getWigglePatchesDataCases(),
+
+    # *** applyGains Cases (SU: one sugain call with several gains)
+	*getApplyGainsCases(),
 ]

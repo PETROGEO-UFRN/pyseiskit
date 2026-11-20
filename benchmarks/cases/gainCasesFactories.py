@@ -70,7 +70,7 @@ def getEPOWCases() -> list[BenchmarkCase]:
 
 def getAGCCases() -> list[BenchmarkCase]:
     cases = []
-    for wagc in np.arange(10.0, 100.0, 0.1):
+    for wagc in np.arange(0.1, 16.0, 0.01):
         cases.append(
             BenchmarkCase(
                 datasetFilePath=getDatasetFilePath(DATASET_FILE_NAMES.SHOT_50),

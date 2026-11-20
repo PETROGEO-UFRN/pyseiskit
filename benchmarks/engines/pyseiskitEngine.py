@@ -23,7 +23,7 @@ def readDatasetProps(datasetPath: str) -> DatasetProps:
         return DatasetProps(suFile.trace.raw[:].T, dtMicroseconds * MICROSECONDS_TO_SECONDS)
 
 def runPyseiskitEngine(
-    workflow: Callable[[DatasetProps], np.ndarray],
+    workflow: Callable[[DatasetProps], object],
     telemetry: PerformanceTelemetry,
     datasetPath: str,
 ):
