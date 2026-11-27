@@ -70,6 +70,8 @@ services:
     user: "0:0"
     volumes:
       - .:/workspace:ro
+      # *** reports and outputs, the only folder the benchmark writes to
+      - ./results:/workspace/results:rw
       - /sys/fs/cgroup:/sys/fs/cgroup:rw
 
 volumes:

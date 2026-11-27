@@ -1,6 +1,8 @@
 from .cases.BenchmarkCase import BenchmarkCase
 from .cases.cases import CASES
+from .main.report import appendToReport, createReport
 from .main.runCase import runCase
+from .main.validateCase import validateCase
 
 THREAD_GROUPS = [{2, 4, 6, 8, 10}]  # one group, one hardware thread per performance core (0-11 here, sibling pairs 0+1, 2+3, ...); 12-15 are slower efficiency cores
 REPETITIONS = 100
@@ -14,8 +16,17 @@ def validateDatasets(cases: list[BenchmarkCase]) -> None:
 
 def main() -> None:
     validateDatasets(CASES)
+    settings = {"threadGroups": THREAD_GROUPS, "repetitions": REPETITIONS}
+
+    # Timing first, then validation. Validation runs pyseiskit in this process, and libraries
+    # that start thread pools here would hand them to every process forked for timing.
+    timingReport = createReport("timing", settings)
     for case in CASES:
-        runCase(case, THREAD_GROUPS, REPETITIONS)
+        appendToReport(timingReport, runCase(case, THREAD_GROUPS, REPETITIONS))
+
+    validationReport = createReport("validation", settings)
+    for case in CASES:
+        appendToReport(validationReport, validateCase(case))
 
 
 if __name__ == "__main__":
