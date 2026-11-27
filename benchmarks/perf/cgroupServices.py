@@ -12,12 +12,10 @@ ENABLE_MEMORY_CONTROLLER = "+memory"  # gives the cgroups below memory.peak and 
 ENGINE_CGROUP_NAME = "engine"  # where the starting processes move: a cgroup with processes
                                # can't enable controllers for the cgroups below it
 
-MEMORY_PEAK_FILE = "memory.peak"  # bytes; resettable per open file (kernel 6.12+)
+MEMORY_PEAK_FILE = "memory.peak"  # bytes, highest usage since the cgroup was created (kernel 5.19+)
 MEMORY_CURRENT_FILE = "memory.current"  # bytes
 CPU_STAT_FILE = "cpu.stat"
 CPU_USAGE_FIELD = "usage_usec"  # CPU time in CPU_STAT_FILE, microseconds
-RESET_MEMORY_PEAK = b"reset"  # any text written to MEMORY_PEAK_FILE resets it to the current usage
-NUMBER_READ_BYTES = 64  # enough for one number from a cgroup file
 
 
 def readCgroupPath() -> str:
@@ -46,14 +44,19 @@ def prepareParentCgroup() -> str:
             processIds = cgroupProcesses.read().split()
         for processId in processIds:
             moveToCgroup(int(processId), engineCgroup)
-        with open(os.path.join(ownCgroup, CGROUP_SUBTREE_CONTROL_FILE), "w") as subtreeControl:
-            subtreeControl.write(ENABLE_MEMORY_CONTROLLER)
+        enableMemoryController(ownCgroup)
     except OSError as error:
         raise RuntimeError(
             f"can't create cgroups in {ownCgroup} ({error}); start the benchmark with "
             "`systemd-run --user --scope -p Delegate=yes ...`"
         ) from error
     return ownCgroup
+
+
+def enableMemoryController(cgroup: str) -> None:
+    # gives the cgroups created below this one memory files; only allowed while it holds no processes
+    with open(os.path.join(cgroup, CGROUP_SUBTREE_CONTROL_FILE), "w") as subtreeControl:
+        subtreeControl.write(ENABLE_MEMORY_CONTROLLER)
 
 
 def createCgroup(parentCgroup: str, name: str) -> str:
@@ -63,7 +66,11 @@ def createCgroup(parentCgroup: str, name: str) -> str:
 
 
 def removeCgroup(cgroup: str) -> None:
-    # the kernel only removes a cgroup with no processes left in it
+    # Removes the cgroup and the cgroups below it. The kernel only removes a cgroup with no
+    # processes left in it; its files go with it (only the folders are real).
+    for entry in os.scandir(cgroup):
+        if entry.is_dir(follow_symlinks=False):
+            removeCgroup(entry.path)
     os.rmdir(cgroup)
 
 
@@ -81,16 +88,7 @@ def readCPUMicroseconds(cgroup: str) -> int:
     raise RuntimeError(f"no {CPU_USAGE_FIELD} in {cgroup}/{CPU_STAT_FILE}")
 
 
-def openAndResetMemoryPeak(cgroup: str) -> int:
-    # The peak restarts from the current usage, but only for reads through the returned file:
-    # keep it open until readAndCloseMemoryPeak.
-    memoryPeakFile = os.open(os.path.join(cgroup, MEMORY_PEAK_FILE), os.O_RDWR)
-    os.write(memoryPeakFile, RESET_MEMORY_PEAK)
-    return memoryPeakFile
-
-
-def readAndCloseMemoryPeak(memoryPeakFile: int) -> int:
-    # the peak since openAndResetMemoryPeak, in bytes
-    memoryPeakBytes = int(os.pread(memoryPeakFile, NUMBER_READ_BYTES, 0))
-    os.close(memoryPeakFile)
-    return memoryPeakBytes
+def readMemoryPeakBytes(cgroup: str) -> int:
+    # the highest usage since the cgroup was created: a fresh cgroup per run gives that run's peak
+    with open(os.path.join(cgroup, MEMORY_PEAK_FILE)) as memoryPeak:
+        return int(memoryPeak.read())

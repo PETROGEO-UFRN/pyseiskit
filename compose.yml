@@ -68,6 +68,9 @@ services:
     # *** cgroup to the container's root, which in rootless podman (no keep-id) is the host user.
     cgroup: host
     user: "0:0"
+    # *** SELinux hosts (RHEL-like clusters): no relabelling of the bind mounts, /sys/fs/cgroup can't be relabelled
+    security_opt:
+      - label=disable
     volumes:
       - .:/workspace:ro
       # *** reports and outputs, the only folder the benchmark writes to

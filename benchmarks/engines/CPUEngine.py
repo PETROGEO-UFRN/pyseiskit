@@ -4,7 +4,7 @@ from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
 from typing import Callable
 
-from ..perf.cgroupServices import createCgroup, moveToCgroup, prepareParentCgroup, removeCgroup
+from ..perf.cgroupServices import createCgroup, enableMemoryController, moveToCgroup, prepareParentCgroup, removeCgroup
 
 # Hardware threads as Linux numbers them (0-15 here): two per performance core, e.g. 10+11
 ThreadGroupType = set[int]
@@ -13,8 +13,10 @@ CALLING_THREAD = 0  # os.sched_*affinity applies to the thread making the call
 # fork copies this process, so the case run (a lambda) needs no pickling
 FORK_START_METHOD = "fork"
 
-# each thread group runs in its own cgroup, so the telemetry measures it alone
+# each thread group has its own cgroup, so the telemetry measures it alone, and each run a new
+# cgroup inside it: a fresh cgroup's memory peak starts at zero, on any kernel with memory.peak
 THREAD_GROUP_CGROUP_PREFIX = "pyseiskit-benchmark-"
+RUN_CGROUP_PREFIX = "run-"
 
 def __validateThreadGroups(threadGroups: list[ThreadGroupType]) -> None:
     # Groups may overlap on purpose, e.g. to measure contention; nothing checks for that.
@@ -51,9 +53,16 @@ def __runThreadGroup(
     # keeping results would grow the memory of later runs.
     os.sched_setaffinity(CALLING_THREAD, threadGroup)
     try:
-        moveToCgroup(os.getpid(), threadGroupCgroup)  # SU programs started later join it too
-        for _ in range(threadGroupRepetitions):
+        previousRunCgroup = None
+        for run in range(threadGroupRepetitions):
+            # Memory used so far stays counted in the previous cgroup, so the new one starts
+            # empty. SU programs started during the run join it too.
+            runCgroup = createCgroup(threadGroupCgroup, f"{RUN_CGROUP_PREFIX}{run}")
+            moveToCgroup(os.getpid(), runCgroup)
+            if previousRunCgroup is not None:
+                removeCgroup(previousRunCgroup)
             runCase()
+            previousRunCgroup = runCgroup
         errorSender.send(None)
     except Exception as error:
         errorSender.send(error)
@@ -83,6 +92,7 @@ def runCaseOnThreadGroups(
         if threadGroupRepetitions == 0:
             continue  # fewer runs than groups: this group has nothing to do
         threadGroupCgroup = createCgroup(parentCgroup, f"{THREAD_GROUP_CGROUP_PREFIX}{threadGroupIndex}")
+        enableMemoryController(threadGroupCgroup)  # for its run cgroups, before any process is in it
         threadGroupIndex += 1
         errorReceiver, errorSender = forkContext.Pipe(duplex=False)
         process = forkContext.Process(
@@ -100,7 +110,7 @@ def runCaseOnThreadGroups(
         except EOFError:  # the process died without sending anything
             threadGroupError = RuntimeError(f"run process died ({process.exitcode})")
         process.join()
-        removeCgroup(threadGroupCgroup)  # empty now: its process and the SU programs it started ended
+        removeCgroup(threadGroupCgroup)  # with its last run's: its process and the SU programs it started ended
         if threadGroupError is not None:
             errors.append(threadGroupError)
     if errors:
