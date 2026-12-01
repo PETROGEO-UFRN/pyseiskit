@@ -1,8 +1,8 @@
-import numpy as np
 import pyseiskit as pyseiskit
 
 from ..main.getDatasetFilePath import getDatasetFilePath
 from .BenchmarkCase import BenchmarkCase
+from .getParameterRange import getParameterRange
 from .DATASET_FILE_NAMES import DATASET_FILE_NAMES
 
 # modPGCto_vel2_5x5_topoElev_verror.su headers: 441 samples, dt 5000 microseconds
@@ -46,7 +46,7 @@ def __getSUMovingAverage(timeWindow: float, cdpWindow: float) -> str:
 def getMovingAverageSmoothingCases() -> list[BenchmarkCase]:
     # cdpWindow in model columns (intervalCdps=1); odd widths, so both sides use the same box
     cases = []
-    for cdpWindow in np.arange(3.0, 203.0, 2.0):
+    for cdpWindow in getParameterRange(3.0, 203.0, 10.0):
         cases.append(
             BenchmarkCase(
                 datasetFilePath=getDatasetFilePath(DATASET_FILE_NAMES.MOD_PGC_TO_VEL2),

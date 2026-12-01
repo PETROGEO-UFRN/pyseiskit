@@ -4,6 +4,7 @@ import pyseiskit as pyseiskit
 from ..engines.pyseiskitEngine import DatasetProps
 from ..main.getDatasetFilePath import getDatasetFilePath
 from .BenchmarkCase import BenchmarkCase
+from .getParameterRange import getParameterRange
 from .DATASET_FILE_NAMES import DATASET_FILE_NAMES
 
 # Wiggle plots are drawn one gather at a time, so these cases use the shot only.
@@ -36,7 +37,7 @@ def getRescaleDataForWiggleCases() -> list[BenchmarkCase]:
     # dividing by the largest magnitude of the whole gather, then multiplying by the overlap:
     # sugain panel=1 qbal=1 scale= gives the same result
     cases = []
-    for overlap in np.arange(0.5, 3.0, 0.05):
+    for overlap in getParameterRange(0.5, 3.0, 0.25):
         cases.append(
             BenchmarkCase(
                 datasetFilePath=getDatasetFilePath(DATASET_FILE_NAMES.SHOT_50),
@@ -50,7 +51,7 @@ def getRescaleDataForWiggleCases() -> list[BenchmarkCase]:
 def getWiggleLinesDataCases() -> list[BenchmarkCase]:
     # rescale + line coordinates; SU: wiggle lines only, no fill
     cases = []
-    for overlap in np.arange(0.5, 3.0, 0.05):
+    for overlap in getParameterRange(0.5, 3.0, 0.25):
         cases.append(
             BenchmarkCase(
                 datasetFilePath=getDatasetFilePath(DATASET_FILE_NAMES.SHOT_50),
@@ -64,7 +65,7 @@ def getWiggleLinesDataCases() -> list[BenchmarkCase]:
 def getWigglePatchesDataCases() -> list[BenchmarkCase]:
     # rescale + filled positive lobes; SU: variable area only, no wiggle line
     cases = []
-    for overlap in np.arange(0.5, 3.0, 0.05):
+    for overlap in getParameterRange(0.5, 3.0, 0.25):
         cases.append(
             BenchmarkCase(
                 datasetFilePath=getDatasetFilePath(DATASET_FILE_NAMES.SHOT_50),

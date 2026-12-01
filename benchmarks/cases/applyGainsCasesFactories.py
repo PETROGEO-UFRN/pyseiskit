@@ -1,9 +1,9 @@
-import numpy as np
 import pyseiskit as pyseiskit
 from pyseiskit import GainsDictType
 
 from ..main.getDatasetFilePath import getDatasetFilePath
 from .BenchmarkCase import BenchmarkCase
+from .getParameterRange import getParameterRange
 from .DATASET_FILE_NAMES import DATASET_FILE_NAMES
 
 # applyGains runs several gains in one call, in the dictionary's order. One sugain call does
@@ -16,7 +16,7 @@ CLIP_VALUE = 3e3
 def getApplyGainsCases() -> list[BenchmarkCase]:
     # time power, then amplitude power, then absolute clip, sweeping the time power
     cases = []
-    for tpow in np.arange(0.1, 4.0, 0.1):
+    for tpow in getParameterRange(0.1, 4.0, 0.1):
         gains: GainsDictType = {"TIME_POWER_GAIN": tpow, "AMPLITUDE_POWER_GAIN": AMPLITUDE_POWER, "ABSOLUTE_CLIPPING": CLIP_VALUE}
         cases.append(
             BenchmarkCase(

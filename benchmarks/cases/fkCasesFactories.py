@@ -4,12 +4,15 @@ import pyseiskit as pyseiskit
 from ..engines.pyseiskitEngine import DatasetProps
 from ..main.getDatasetFilePath import getDatasetFilePath
 from .BenchmarkCase import BenchmarkCase
+from .getParameterRange import getParameterRange
 from .DATASET_FILE_NAMES import DATASET_FILE_NAMES
 
 # trace spacing of the Tacutu line, as the fk demo uses it
 TRACE_INTERVAL_METERS = 50.0
 # inner dip-filter slopes, as a fraction of the outer ones (0.0005 / 0.0008 in the fk demo)
 INNER_SLOPE_RATIO = 0.625
+# outer slopes step by 0.0001, so inner ones by 0.0000625: 8 decimals keep them exact, without float drift
+INNER_SLOPE_DECIMALS = 8
 # the fk demo's rectangle and taper, in cycles/m and Hz
 MUTE_MIN_WAVENUMBER = -0.01
 MUTE_MAX_WAVENUMBER = -0.005
@@ -36,7 +39,7 @@ def __applyFKDipFilter(props: DatasetProps, outerSlope: float) -> np.ndarray:
     # the same three steps sudipfilt does: f-k spectrum, slope filter, back to t-x
     numberSamples, numberTraces = props.data.shape
     wavenumbers, frequencies, complexFKSpectrum = pyseiskit.fk.computeFKSpectrum(props.data, props.dt, TRACE_INTERVAL_METERS)
-    innerSlope = outerSlope * INNER_SLOPE_RATIO
+    innerSlope = round(outerSlope * INNER_SLOPE_RATIO, INNER_SLOPE_DECIMALS)
     filteredFKSpectrum = pyseiskit.fk.applyFKDipFilter(
         complexFKSpectrum,
         wavenumbers,
@@ -48,7 +51,7 @@ def __applyFKDipFilter(props: DatasetProps, outerSlope: float) -> np.ndarray:
 
 
 def __getSUDipFilter(outerSlope: float) -> str:
-    innerSlope = outerSlope * INNER_SLOPE_RATIO
+    innerSlope = round(outerSlope * INNER_SLOPE_RATIO, INNER_SLOPE_DECIMALS)
     return (
         f"sudipfilt dx={TRACE_INTERVAL_METERS} "
         f"slopes={-outerSlope},{-innerSlope},0,{innerSlope},{outerSlope} amps=0,1,1,1,0"
@@ -129,7 +132,7 @@ def getFKInverseCases() -> list[BenchmarkCase]:
 def getFKDipFilterCases() -> list[BenchmarkCase]:
     # slopes in s/m (delta t / delta x) in both, 0.0008 is the fk demo's outer slope
     cases = []
-    for outerSlope in np.arange(0.0002, 0.002, 0.0001):
+    for outerSlope in getParameterRange(0.0002, 0.002, 0.0001):
         cases.append(
             BenchmarkCase(
                 datasetFilePath=getDatasetFilePath(DATASET_FILE_NAMES.SHOT_50),
@@ -150,7 +153,7 @@ def getFKDipFilterCases() -> list[BenchmarkCase]:
 def getFKMuteCases() -> list[BenchmarkCase]:
     # the fk demo's rectangle, from a full mute (0) to no mute (1); SU: the round trip
     cases = []
-    for amplitudeMultiplier in np.arange(0.0, 1.0, 0.05):
+    for amplitudeMultiplier in getParameterRange(0.0, 1.0, 0.05):
         cases.append(
             BenchmarkCase(
                 datasetFilePath=getDatasetFilePath(DATASET_FILE_NAMES.SHOT_50),
@@ -171,7 +174,7 @@ def getFKMuteCases() -> list[BenchmarkCase]:
 def getFKTaperedMuteCases() -> list[BenchmarkCase]:
     # the fk demo's taper, sweeping its middle wavenumber amplitude (0.6 in the demo); SU: the round trip
     cases = []
-    for middleWavenumberAmplitude in np.arange(0.0, 1.0, 0.05):
+    for middleWavenumberAmplitude in getParameterRange(0.0, 1.0, 0.05):
         cases.append(
             BenchmarkCase(
                 datasetFilePath=getDatasetFilePath(DATASET_FILE_NAMES.SHOT_50),

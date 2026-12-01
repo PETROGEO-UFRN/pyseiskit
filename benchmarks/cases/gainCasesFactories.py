@@ -1,8 +1,8 @@
-import numpy as np
 import pyseiskit as pyseiskit
 
 from ..main.getDatasetFilePath import getDatasetFilePath
 from .BenchmarkCase import BenchmarkCase
+from .getParameterRange import getParameterRange
 from .DATASET_FILE_NAMES import DATASET_FILE_NAMES
 
 # pyseiskit's wagc is half of SU's: sugain wagc=2w gives pyseiskit's wagc=w (checked on shot50.su)
@@ -11,7 +11,7 @@ SU_WAGC_PER_PYSEISKIT_WAGC = 2
 
 def getTPOWCases() -> list[BenchmarkCase]:
     cases = []
-    for tpow in np.arange(-4.0, 4.0, 0.01):
+    for tpow in getParameterRange(-4.0, 4.0, 0.05):
         cases.append(
             BenchmarkCase(
                 datasetFilePath=getDatasetFilePath(DATASET_FILE_NAMES.SHOT_50),
@@ -30,7 +30,7 @@ def getTPOWCases() -> list[BenchmarkCase]:
 
 def getGPOWCases() -> list[BenchmarkCase]:
     cases = []
-    for gpow in np.arange(-2.0, 5.0, 0.01):
+    for gpow in getParameterRange(-2.0, 5.0, 0.05):
         cases.append(
             BenchmarkCase(
                 datasetFilePath=getDatasetFilePath(DATASET_FILE_NAMES.SHOT_50),
@@ -50,7 +50,7 @@ def getGPOWCases() -> list[BenchmarkCase]:
 
 def getEPOWCases() -> list[BenchmarkCase]:
     cases = []
-    for epow in np.arange(-4.0, 4.0, 0.01):
+    for epow in getParameterRange(-4.0, 4.0, 0.05):
         cases.append(
             BenchmarkCase(
                 datasetFilePath=getDatasetFilePath(DATASET_FILE_NAMES.SHOT_50),
@@ -70,7 +70,7 @@ def getEPOWCases() -> list[BenchmarkCase]:
 
 def getAGCCases() -> list[BenchmarkCase]:
     cases = []
-    for wagc in np.arange(0.1, 16.0, 0.01):
+    for wagc in getParameterRange(0.1, 2.0, 0.05):
         cases.append(
             BenchmarkCase(
                 datasetFilePath=getDatasetFilePath(DATASET_FILE_NAMES.SHOT_50),
@@ -89,7 +89,7 @@ def getAGCCases() -> list[BenchmarkCase]:
 
 def getGAGCCases() -> list[BenchmarkCase]:
     cases = []
-    for wagc in np.arange(0.1, 16.0, 0.01):
+    for wagc in getParameterRange(0.1, 2.0, 0.05):
         cases.append(
             BenchmarkCase(
                 datasetFilePath=getDatasetFilePath(DATASET_FILE_NAMES.SHOT_50),

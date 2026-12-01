@@ -4,13 +4,10 @@ from .main.report import appendToReport, createReport
 from .main.runCase import runCase
 from .main.validateCase import validateCase
 
-# server3 (2 x Xeon Platinum 8570): socket 0 is NUMA node 0, physical cores 0-55, whose second
-# hardware threads are 112-167. 14 groups of 4 physical cores of socket 0, run in parallel:
-# memory stays on one NUMA node, and no two runs share a physical core. (laptop: [{2, 4, 6, 8, 10}])
 CORES_PER_THREAD_GROUP = 4
-SOCKET_0_PHYSICAL_CORES = 56
+GROUPED_PHYSICAL_CORES = 108
 THREAD_GROUPS = []
-for firstCore in range(0, SOCKET_0_PHYSICAL_CORES, CORES_PER_THREAD_GROUP):
+for firstCore in range(0, GROUPED_PHYSICAL_CORES, CORES_PER_THREAD_GROUP):
     THREAD_GROUPS.append(set(range(firstCore, firstCore + CORES_PER_THREAD_GROUP)))
 REPETITIONS = 100
 
