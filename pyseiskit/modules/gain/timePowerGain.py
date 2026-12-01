@@ -24,7 +24,9 @@ def applyTimePowerGain(
     timeVector = np.arange(gatherAmplitudes.shape[0]) * intervalTimeSamples
     
     # Handle t=0 by setting the factor to 0.0 to prevent domain errors for negative powers
-    factor = np.where(timeVector > 0.0, timeVector ** power, 0.0)
+    # *** the power is only computed where t > 0: np.where would compute 0 ** power everywhere
+    # *** first, warning "divide by zero" for negative powers before discarding the result
+    factor = np.power(timeVector, power, out=np.zeros_like(timeVector), where=timeVector > 0.0)
 
     # *** keep the data's precision (float32 stays float32): the small float64 factor would
     # *** otherwise turn the whole result into float64, doubling its memory and time
