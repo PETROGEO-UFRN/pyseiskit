@@ -24,6 +24,10 @@ def applyExponentialGain(
     timeVector = np.arange(gatherAmplitudes.shape[0]) * intervalTimeSamples
     
     factor = np.exp(coefficient * timeVector)
+
+    # *** keep the data's precision (float32 stays float32): the small float64 factor would
+    # *** otherwise turn the whole result into float64, doubling its memory and time
+    factor = factor.astype(np.result_type(gatherAmplitudes.dtype, np.float32))
     
     gainedAmplitudes = gatherAmplitudes * factor[:, np.newaxis]
     

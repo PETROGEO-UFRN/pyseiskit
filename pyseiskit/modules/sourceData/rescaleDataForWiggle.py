@@ -29,7 +29,9 @@ def rescaleDataForWiggle(
     if dataMax == 0:
         return data.copy()
 
-    dataNormalized = data / dataMax
+    # *** divided by a scalar of the data's precision: np.percentile returns float64, which
+    # *** would turn float32 data into float64 (integer data becomes float)
+    dataNormalized = data / np.result_type(data.dtype, np.float32).type(dataMax)
 
     # For a single trace there is no inter-trace spacing to reference,
     # so the normalized data is already the final result.
@@ -47,6 +49,7 @@ def rescaleDataForWiggle(
         minTraceSpacing = np.min(valid_diffs)
         
     # Scale normalized data so the maximum deflection equals overlap * trace spacing
-    dataRescaled = dataNormalized * (minTraceSpacing * overlap)
+    # *** as a scalar of the data's precision: a float64 scale would turn float32 data into float64
+    dataRescaled = dataNormalized * dataNormalized.dtype.type(minTraceSpacing * overlap)
 
     return dataRescaled

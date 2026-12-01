@@ -25,6 +25,10 @@ def applyTimePowerGain(
     
     # Handle t=0 by setting the factor to 0.0 to prevent domain errors for negative powers
     factor = np.where(timeVector > 0.0, timeVector ** power, 0.0)
+
+    # *** keep the data's precision (float32 stays float32): the small float64 factor would
+    # *** otherwise turn the whole result into float64, doubling its memory and time
+    factor = factor.astype(np.result_type(gatherAmplitudes.dtype, np.float32))
     
     # Broadcast time factor across all traces
     # factor has shape (samples,), gatherAmplitudes has shape (samples, traces)
