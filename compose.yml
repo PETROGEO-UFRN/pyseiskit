@@ -47,9 +47,8 @@ services:
       - ./.agents/hermes.yaml:/home/agent/.hermes/config.yaml
       # *** GitHub App private key, outside the masked .secrets path
       - ./.secrets:/run/secrets:ro
-      # *** Benchmark datasets (.su/.segy/.dat/etc), never written by the agent
-      - ./benchmarks:/workspace/benchmarks
-      - ./benchmarks/data:/workspace/benchmarks/data:ro
+      # *** Demo and benchmark datasets (.su/.segy/.dat/etc), never written by the agent
+      - ./data:/workspace/data:ro
       - agent-claude:/home/agent/.claude
       - agent-venv:/home/agent/.venvs
       # *** Hermes home: holds state.db, which Hermes requires to be a real file directly
@@ -60,6 +59,23 @@ services:
       - agent-hermes-skills:/home/agent/.hermes/skills
       - agent-hermes-cron:/home/agent/.hermes/cron
       - agent-hermes-hooks:/home/agent/.hermes/hooks
+
+  benchmark:
+    build:
+      context: .
+      dockerfile: docker/benchmark.Dockerfile
+    # *** Each run gets its own cgroup, in the host's cgroup tree. Podman hands the container's
+    # *** cgroup to the container's root, which in rootless podman (no keep-id) is the host user.
+    cgroup: host
+    user: "0:0"
+    # *** SELinux hosts (RHEL-like clusters): no relabelling of the bind mounts, /sys/fs/cgroup can't be relabelled
+    security_opt:
+      - label=disable
+    volumes:
+      - .:/workspace:ro
+      # *** reports and outputs, the only folder the benchmark writes to
+      - ./results:/workspace/results:rw
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
 
 volumes:
   agent-claude: null
