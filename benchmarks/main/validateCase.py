@@ -1,30 +1,29 @@
-import os
 import subprocess
+import tempfile
 
 import numpy as np
 
 from ..cases.BenchmarkCase import BenchmarkCase
-from ..consts.RESULTS_DIRECTORIES import OUTPUTS_DIRECTORY
 from ..engines.pyseiskitEngine import readDatasetProps
 from .report import getCaseProperties
 
-# SU's output of the case being validated; overwritten by the next case
-SU_OUTPUT_FILE_NAME = "validation.su"
+# SU's output goes to a temporary file of its own (in TMPDIR), read with segyio and deleted
+# right after: no shared path, so validations can run in parallel
+SU_OUTPUT_FILE_SUFFIX = ".su"
 
 
-def __runSU(case: BenchmarkCase, outputPath: str) -> np.ndarray:
-    with open(case.datasetFilePath, "rb") as inputFile, open(outputPath, "wb") as outputFile:
+def __runSU(case: BenchmarkCase) -> np.ndarray:
+    with open(case.datasetFilePath, "rb") as inputFile, tempfile.NamedTemporaryFile(suffix=SU_OUTPUT_FILE_SUFFIX) as outputFile:
         subprocess.run(case.suWorkflow(), shell=True, stdin=inputFile, stdout=outputFile, stderr=subprocess.PIPE, check=True)
-    return readDatasetProps(outputPath).data
+        return readDatasetProps(outputFile.name).data
 
 
 def validateCase(case: BenchmarkCase) -> dict:
     # Runs SU and pyseiskit once, untimed, and compares their amplitudes. Nothing raises:
     # failures and mismatches are recorded, so the next case still runs.
     record = getCaseProperties(case)
-    os.makedirs(OUTPUTS_DIRECTORY, exist_ok=True)
     try:
-        suAmplitudes = __runSU(case, str(OUTPUTS_DIRECTORY / SU_OUTPUT_FILE_NAME))
+        suAmplitudes = __runSU(case)
     except subprocess.CalledProcessError as error:
         record["suError"] = error.stderr.decode(errors="replace").strip()
         return record
