@@ -72,9 +72,9 @@ services:
     security_opt:
       - label=disable
     volumes:
-      - .:/workspace:ro
-      # *** reports and outputs, the only folder the benchmark writes to
-      - ./results:/workspace/results:rw
+      # *** Writable: installing pyseiskit compiles its C modules in place (pyseiskit.egg-info,
+      # *** .so files, both gitignored); the benchmark itself writes only to results
+      - .:/workspace:rw
       - /sys/fs/cgroup:/sys/fs/cgroup:rw
 
 volumes:

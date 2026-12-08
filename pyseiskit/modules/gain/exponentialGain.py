@@ -2,6 +2,7 @@ import numpy as np
 import numpy.typing as np_types
 
 from .contracts.ExponentialGainContract import ExponentialGainContract
+from ..math import customMath
 
 @ExponentialGainContract
 def applyExponentialGain(
@@ -10,7 +11,7 @@ def applyExponentialGain(
     intervalTimeSamples: float
 ) -> np_types.NDArray:
     """
-    Apply an exponential time gain (exp(power * t)) to the data.
+    Apply an exponential time gain (exp(power * t)) to the data, as SU's `sugain epow=` does.
 
     Parameters
     ----------
@@ -21,13 +22,16 @@ def applyExponentialGain(
     intervalTimeSamples : float
         Time step between samples in seconds.
     """
-    timeVector = np.arange(gatherAmplitudes.shape[0]) * intervalTimeSamples
-    
-    factor = np.exp(coefficient * timeVector)
-
     # *** keep the data's precision (float32 stays float32): the small float64 factor would
     # *** otherwise turn the whole result into float64, doubling its memory and time
-    factor = factor.astype(np.result_type(gatherAmplitudes.dtype, np.float32))
+    dataType = np.result_type(gatherAmplitudes.dtype, np.float32)
+
+    # *** like SU, times and coefficient * t in the data's precision, exp in double precision
+    timeVector = np.arange(gatherAmplitudes.shape[0], dtype=dataType) * dataType.type(intervalTimeSamples)
+    exponents = dataType.type(coefficient) * timeVector
+    # *** exp with the C library's exp, as SU
+    factor = np.empty_like(exponents)
+    customMath.exp(exponents, factor)
     
     gainedAmplitudes = gatherAmplitudes * factor[:, np.newaxis]
     
