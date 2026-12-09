@@ -46,42 +46,41 @@ from .stackCasesFactories import (
 
 
 CASES = [
-	# TEMPORARY: stack cases only, for the stacking benchmark run (revert before merging)
 	# *** Gain Cases
-	# *getTPOWCases(),
-	# *getGPOWCases(),
-	# *getEPOWCases(),
-	# *getAGCCases(),
-	# *getGAGCCases(),
+	*getTPOWCases(),
+	*getGPOWCases(),
+	*getEPOWCases(),
+	*getAGCCases(),
+	*getGAGCCases(),
 
     # *** Normalization Cases
-	# *getMaxNormalizationCases(),
-	# *getRMSNormalizationCases(),
-	# *getMedianNormalizationCases(),
-	# *getBalanceMedianNormalizationCases(),
+	*getMaxNormalizationCases(),
+	*getRMSNormalizationCases(),
+	*getMedianNormalizationCases(),
+	*getBalanceMedianNormalizationCases(),
 
     # *** Clip Cases
-	# *getPercentileClipCases(),
-	# *getAbsoluteClipCases(),
-	# *getAsymmetricClipCases(),
+	*getPercentileClipCases(),
+	*getAbsoluteClipCases(),
+	*getAsymmetricClipCases(),
 
     # *** FK Cases
-	# *getFKSpectrumCases(),
-	# *getFKInverseCases(),
-	# *getFKDipFilterCases(),
-	# *getFKMuteCases(),
-	# *getFKTaperedMuteCases(),
+	*getFKSpectrumCases(),
+	*getFKInverseCases(),
+	*getFKDipFilterCases(),
+	*getFKMuteCases(),
+	*getFKTaperedMuteCases(),
 
     # *** Velocity Model Cases (SU: the velocityModel demo's suconv + sumix box mean)
-	# *getMovingAverageSmoothingCases(),
+	*getMovingAverageSmoothingCases(),
 
     # *** sourceData Cases (SU: supswigb draws the wiggles itself, the closest work)
-	# *getRescaleDataForWiggleCases(),
-	# *getWiggleLinesDataCases(),
-	# *getWigglePatchesDataCases(),
+	*getRescaleDataForWiggleCases(),
+	*getWiggleLinesDataCases(),
+	*getWigglePatchesDataCases(),
 
     # *** applyGains Cases (SU: one sugain call with several gains)
-	# *getApplyGainsCases(),
+	*getApplyGainsCases(),
 
     # *** Stack Cases (SU: sustack)
 	*getStackAdjacentTracesCases(),
