@@ -38,6 +38,9 @@ from .sourceDataCasesFactories import (
 from .applyGainsCasesFactories import (
 	getApplyGainsCases,
 )
+from .stackCasesFactories import (
+	getStackAdjacentTracesCases,
+)
 
  # the SU pipe that gives the same result, read from stdin
 
@@ -78,4 +81,7 @@ CASES = [
 
     # *** applyGains Cases (SU: one sugain call with several gains)
 	*getApplyGainsCases(),
+
+    # *** Stack Cases (SU: sustack)
+	*getStackAdjacentTracesCases(),
 ]
