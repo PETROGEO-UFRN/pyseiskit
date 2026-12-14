@@ -14,6 +14,7 @@ class DatasetProps:
     data: np.ndarray          # samples x traces
     dt: float                 # sample interval, seconds
     fieldRecords: np.ndarray  # fldr (shot number) of each trace, the key to stack shots on
+    channels: np.ndarray      # channel (tracf) of each trace
 
 def readDatasetProps(datasetPath: str) -> DatasetProps:
     # SU files are in this machine's byte order; segyio.tools.dt() fails on SU, so the
@@ -22,7 +23,8 @@ def readDatasetProps(datasetPath: str) -> DatasetProps:
         firstTraceInterval = suFile.attributes(segyio.TraceField.TRACE_SAMPLE_INTERVAL)[0]
         dtMicroseconds = int(firstTraceInterval[0])
         fieldRecords = suFile.attributes(segyio.TraceField.FieldRecord)[:]
-        return DatasetProps(suFile.trace.raw[:].T, dtMicroseconds * MICROSECONDS_TO_SECONDS, fieldRecords)
+        channels = suFile.attributes(segyio.TraceField.TraceNumber)[:]
+        return DatasetProps(suFile.trace.raw[:].T, dtMicroseconds * MICROSECONDS_TO_SECONDS, fieldRecords, channels)
 
 def runPyseiskitEngine(
     workflow: Callable[[DatasetProps], object],

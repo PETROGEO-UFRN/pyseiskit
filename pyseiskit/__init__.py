@@ -5,6 +5,7 @@ from .modules import clip
 from .modules import fk
 from .modules import velocityModel
 from .modules import stack
+from .modules import mute
 
 # Single-export modules/items exposed directly at the root
 from .modules.palettes.PALETTES import PALETTES

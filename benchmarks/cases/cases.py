@@ -41,6 +41,10 @@ from .applyGainsCasesFactories import (
 from .stackCasesFactories import (
 	getStackAdjacentTracesCases,
 )
+from .muteCasesFactories import (
+	getMuteAboveCases,
+	getMuteBelowCases,
+)
 
  # the SU pipe that gives the same result, read from stdin
 
@@ -84,4 +88,8 @@ CASES = [
 
     # *** Stack Cases (SU: sustack)
 	*getStackAdjacentTracesCases(),
+
+    # *** Mute Cases (SU: sumute)
+	*getMuteAboveCases(),
+	*getMuteBelowCases(),
 ]
