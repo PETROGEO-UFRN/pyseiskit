@@ -38,6 +38,9 @@ from .sourceDataCasesFactories import (
 from .applyGainsCasesFactories import (
 	getApplyGainsCases,
 )
+from .stackCasesFactories import (
+	getStackAdjacentTracesCases,
+)
 from .muteCasesFactories import (
 	getMuteAboveCases,
 	getMuteBelowCases,
@@ -82,6 +85,9 @@ CASES = [
 
     # *** applyGains Cases (SU: one sugain call with several gains)
 	*getApplyGainsCases(),
+
+    # *** Stack Cases (SU: sustack)
+	*getStackAdjacentTracesCases(),
 
     # *** Mute Cases (SU: sumute)
 	*getMuteAboveCases(),
