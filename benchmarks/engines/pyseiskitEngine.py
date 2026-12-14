@@ -11,8 +11,9 @@ from ..perf.PerformanceTelemetry import PerformanceTelemetry
 @dataclass(frozen=True)
 class DatasetProps:
     # what a workflow can take from the dataset; only what the current functions need
-    data: np.ndarray  # samples x traces
-    dt: float         # sample interval, seconds
+    data: np.ndarray      # samples x traces
+    dt: float             # sample interval, seconds
+    channels: np.ndarray  # channel (tracf) of each trace
 
 def readDatasetProps(datasetPath: str) -> DatasetProps:
     # SU files are in this machine's byte order; segyio.tools.dt() fails on SU, so the
@@ -20,7 +21,8 @@ def readDatasetProps(datasetPath: str) -> DatasetProps:
     with segyio.su.open(datasetPath, ignore_geometry=True, endian=sys.byteorder) as suFile:
         firstTraceInterval = suFile.attributes(segyio.TraceField.TRACE_SAMPLE_INTERVAL)[0]
         dtMicroseconds = int(firstTraceInterval[0])
-        return DatasetProps(suFile.trace.raw[:].T, dtMicroseconds * MICROSECONDS_TO_SECONDS)
+        channels = suFile.attributes(segyio.TraceField.TraceNumber)[:]
+        return DatasetProps(suFile.trace.raw[:].T, dtMicroseconds * MICROSECONDS_TO_SECONDS, channels)
 
 def runPyseiskitEngine(
     workflow: Callable[[DatasetProps], object],
