@@ -5,13 +5,16 @@ services:
     build:
       context: .
       dockerfile: docker/agent.Dockerfile
-      args:
-        UID: ${UID}
-        GID: ${GID}
-    user: "${UID}:${GID}"
-    userns_mode: ${USERNS_MODE:-}
+    # *** Runs the benchmark with real cgroup measurements, like the benchmark service below:
+    # *** podman hands the container's cgroup to the container's root, which in rootless podman
+    # *** (no keep-id) is the host user, so files written on bind mounts still belong to it.
+    # *** Unsafe under rootful docker: there root is the host's root.
+    cgroup: host
+    user: "0:0"
     security_opt:
       - no-new-privileges:true
+      # *** SELinux hosts: /sys/fs/cgroup can't be relabelled
+      - label=disable
     cap_drop:
       - ALL
     tmpfs:
@@ -49,6 +52,8 @@ services:
       - ./.secrets:/run/secrets:ro
       # *** Demo and benchmark datasets (.su/.segy/.dat/etc), never written by the agent
       - ./data:/workspace/data:ro
+      # *** The host's cgroup tree; the agent can only write the cgroups the host user owns
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
       - agent-claude:/home/agent/.claude
       - agent-venv:/home/agent/.venvs
       # *** Hermes home: holds state.db, which Hermes requires to be a real file directly

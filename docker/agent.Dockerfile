@@ -2,11 +2,6 @@
 # *** Pinned by digest: the tag is third-party and `latest` can change underneath.
 FROM docker.io/cadu21/seismic-unix@sha256:8c1c9e9e8ff1f16be539c5cd5e36204fca0b12735d63f6748c165688ef9ce565
 
-# Host UID/GID (exported by the Makefile) so files the agent writes on bind mounts
-# belong to the host user, without needing root or capabilities at runtime.
-ARG UID=1000
-ARG GID=1000
-
 # The Hermes installer brings its own pinned Python/Node; libatomic1 is required by
 # that Node and would otherwise make the installer ask for sudo.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -27,16 +22,11 @@ ENV CLAUDE_CONFIG_DIR=/home/agent/.claude
 # The repo's .venv belongs to the host interpreter; the container keeps its own.
 ENV UV_PROJECT_ENVIRONMENT=/home/agent/.venvs/pyseiskit
 
-# -o: Ubuntu 24.04 already ships a user and group with id 1000.
-RUN groupadd -o -g ${GID} agent_group && \
-    useradd -o -u ${UID} -g ${GID} -d /home/agent -s /bin/bash agent_user && \
-    mkdir -p /home/agent/.claude /home/agent/.venvs && \
-    chown -R ${UID}:${GID} /home/agent
+# The agent runs as the container's root (compose.yml), which rootless podman maps to the
+# host user; the installers run as that same user (they install under $HOME).
+RUN mkdir -p /home/agent/.claude /home/agent/.venvs
 
 WORKDIR /workspace
-
-# The installers must run as the user that will use them (they install under $HOME).
-USER agent_user
 
 # ~/.hermes mixes runtime (hermes-agent, installs, tools: ~2.4 GB, baked into the image)
 # with user data, which compose persists.

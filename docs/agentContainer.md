@@ -13,6 +13,12 @@ running benchmarks against Seismic Unix and documenting them. Start it with `mak
 | `Makefile`, `compose.yml`, `docker/`, `.dockerignore`, `.agents/` | read-only | its own container and config |
 | `.agents/hermes.yaml` | read-write | mounted as its Hermes config, so `hermes config set` works |
 | `benchmarks/data/` | read-only | benchmark datasets (contents gitignored) |
+| `/sys/fs/cgroup` | read-write, only the cgroups the host user owns | the benchmark's CPU and memory measurements |
+
+It runs as the container's root, which rootless podman maps to the host user (files it
+writes belong to you), with no capabilities. Volumes from an image built before this
+change belong to the old container user: remove them (`podman volume rm`) or hand them
+over with `podman unshare chown -R 0:0 <volume mountpoint>`.
 
 The container venv lives in its own volume (`UV_PROJECT_ENVIRONMENT`), so it never touches
 a host `.venv`. Seismic Unix 44R28 is in the image (`CWPROOT=/opt/cwp/44R28`).
