@@ -3,11 +3,16 @@ import numpy.typing as np_types
 
 from .contracts.AmplitudePowerGainContract import AmplitudePowerGainContract
 from ..math import customMath
+from ..native import kernels, isNativeFloatArray
 
 # *** powers SU computes without pow(), exactly: none for 1, sqrt for 0.5, val * |val| for 2
 IDENTITY_POWER = 1.0
 SQUARE_ROOT_POWER = 0.5
 SQUARE_POWER = 2.0
+# *** the native kernel's modes (amplitudePower in gain.c)
+NATIVE_SQUARE_ROOT = 0
+NATIVE_SQUARE = 1
+NATIVE_POWER = 2
 
 
 def __isCloseTo(power: np.floating, target: float) -> bool:
@@ -38,8 +43,27 @@ def applyAmplitudePowerGain(
     # *** float32 data: like SU, the power is kept in float32 (other data: float64)
     dataPower = dataType.type(power)
 
+    # *** float32 gathers: the same float32 operations in one parallel pass, laid out as the input
+    native = isNativeFloatArray(gatherAmplitudes)
+
     if __isCloseTo(dataPower, IDENTITY_POWER):
+        if native:
+            copiedAmplitudes = np.empty_like(gatherAmplitudes)
+            kernels.copy(gatherAmplitudes, copiedAmplitudes)
+            return copiedAmplitudes
         return gatherAmplitudes.astype(dataType)
+
+    if native:
+        gainedAmplitudes = np.empty_like(gatherAmplitudes)
+        if __isCloseTo(dataPower, SQUARE_ROOT_POWER):
+            kernels.amplitudePower(gatherAmplitudes, gainedAmplitudes, NATIVE_SQUARE_ROOT, 0.5, 0.0)
+        elif __isCloseTo(dataPower, SQUARE_POWER):
+            kernels.amplitudePower(gatherAmplitudes, gainedAmplitudes, NATIVE_SQUARE, 2.0, 0.0)
+        else:
+            with np.errstate(divide="ignore"):
+                negativeZeroResult = float(dataType.type(np.power(-0.0, float(dataPower))))  # SU: pow(-0.0, power)
+            kernels.amplitudePower(gatherAmplitudes, gainedAmplitudes, NATIVE_POWER, float(dataPower), negativeZeroResult)
+        return gainedAmplitudes
 
     # *** SU raises val when val >= 0, and -val otherwise: copysign gives the same signs,
     # *** but for -0.0 samples, fixed below

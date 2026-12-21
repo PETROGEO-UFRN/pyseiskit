@@ -84,3 +84,23 @@ name = "pyseiskit.modules.math.exp"
 sources = ["pyseiskit/modules/math/exp.c"]
 extra-compile-args = ["-O2", "-ffp-contract=off", "-fno-fast-math"]
 libraries = ["m"]
+
+# The native kernels (pyseiskit/modules/native): the numpy code of the slow functions in C, the
+# same operations in the same order, so the results stay bit for bit the same. Strict floating
+# point as above; -fno-math-errno only lets sqrt compile to the instruction (errno is unused);
+# threads with pthreads, one set per call.
+[[tool.setuptools.ext-modules]]
+name = "pyseiskit.modules.native.kernels"
+sources = [
+    "pyseiskit/modules/native/module.c",
+    "pyseiskit/modules/native/parallel.c",
+    "pyseiskit/modules/native/buffers.c",
+    "pyseiskit/modules/native/select.c",
+    "pyseiskit/modules/native/gain.c",
+    "pyseiskit/modules/native/amplitude.c",
+    "pyseiskit/modules/native/normalization.c",
+]
+depends = ["pyseiskit/modules/native/native.h"]
+extra-compile-args = ["-O3", "-ffp-contract=off", "-fno-fast-math", "-fno-math-errno", "-pthread"]
+extra-link-args = ["-pthread"]
+libraries = ["m"]

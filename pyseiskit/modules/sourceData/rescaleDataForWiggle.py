@@ -1,6 +1,19 @@
 import numpy as np
 from numpy import typing as np_types
 
+from ..native import absolutePercentile, isNativeFloatArray, kernels
+
+def __getMinimumTraceSpacing(offsetPosition: np_types.NDArray):
+    # Calculate trace spacing robustly (median of non-zero absolute differences)
+    abs_diffs = np.abs(np.diff(offsetPosition))
+    valid_diffs = abs_diffs[abs_diffs > 0]
+
+    if len(valid_diffs) == 0:
+        # Fallback if all traces are literally on the exact same physical offset
+        return 1.0
+    return np.min(valid_diffs)
+
+
 def rescaleDataForWiggle(
     data: np_types.NDArray,
     offsetPosition: np_types.NDArray,
@@ -21,8 +34,13 @@ def rescaleDataForWiggle(
             normalization reference percentile.
     """
     # Determine maximum scale reference using the specified percentile
+    native = isNativeFloatArray(data) and data.ndim == 2 and data.size > 0
     if percentile < 100.0:
-        dataMax = np.percentile(np.abs(data), percentile)
+        # *** np.percentile(np.abs(data), percentile), without sorting a copy
+        dataMax = absolutePercentile(data, percentile)
+    elif native:
+        # *** np.max(np.abs(data)), in one parallel pass
+        dataMax = np.float32(kernels.absoluteMax(data))
     else:
         dataMax = np.max(np.abs(data))
 
@@ -31,23 +49,26 @@ def rescaleDataForWiggle(
 
     # *** divided by a scalar of the data's precision: np.percentile returns float64, which
     # *** would turn float32 data into float64 (integer data becomes float)
-    dataNormalized = data / np.result_type(data.dtype, np.float32).type(dataMax)
+    divisor = np.result_type(data.dtype, np.float32).type(dataMax)
+    if native:
+        # *** float32 data: the division and the scaling below in one parallel pass, each
+        # *** rounded to float32 as the two numpy operations
+        dataRescaled = np.empty_like(data)
+        if data.shape[1] == 1:
+            kernels.rescale(data, dataRescaled, float(divisor), 1.0, False)
+        else:
+            multiplier = np.float32(__getMinimumTraceSpacing(offsetPosition) * overlap)
+            kernels.rescale(data, dataRescaled, float(divisor), float(multiplier), True)
+        return dataRescaled
+    dataNormalized = data / divisor
 
     # For a single trace there is no inter-trace spacing to reference,
     # so the normalized data is already the final result.
     if data.shape[1] == 1:
         return dataNormalized
 
-    # Calculate trace spacing robustly (median of non-zero absolute differences)
-    abs_diffs = np.abs(np.diff(offsetPosition))
-    valid_diffs = abs_diffs[abs_diffs > 0]
-    
-    if len(valid_diffs) == 0:
-        # Fallback if all traces are literally on the exact same physical offset
-        minTraceSpacing = 1.0
-    else:
-        minTraceSpacing = np.min(valid_diffs)
-        
+    minTraceSpacing = __getMinimumTraceSpacing(offsetPosition)
+
     # Scale normalized data so the maximum deflection equals overlap * trace spacing
     # *** as a scalar of the data's precision: a float64 scale would turn float32 data into float64
     dataRescaled = dataNormalized * dataNormalized.dtype.type(minTraceSpacing * overlap)

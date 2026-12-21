@@ -3,6 +3,7 @@ import numpy.typing as np_types
 
 from .contracts.ExponentialGainContract import ExponentialGainContract
 from ..math import customMath
+from ..native import kernels, getTraceLayout
 
 @ExponentialGainContract
 def applyExponentialGain(
@@ -32,7 +33,14 @@ def applyExponentialGain(
     # *** exp with the C library's exp, as SU
     factor = np.empty_like(exponents)
     customMath.exp(exponents, factor)
-    
+
+    # *** float32 gathers: the same float32 products in one parallel pass, laid out as the input
+    layout = getTraceLayout(gatherAmplitudes)
+    if layout is not None:
+        gainedAmplitudes = np.empty_like(gatherAmplitudes)
+        kernels.scaleSamples(gatherAmplitudes, gainedAmplitudes, factor, *gatherAmplitudes.shape, layout)
+        return gainedAmplitudes
+
     gainedAmplitudes = gatherAmplitudes * factor[:, np.newaxis]
     
     return gainedAmplitudes

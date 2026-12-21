@@ -2,6 +2,7 @@ import numpy as np
 from numpy import typing as np_types
 
 from .contracts.PercentileClip import PercentileClipContract
+from ..native import absolutePercentile, clipAmplitudes
 
 @PercentileClipContract
 def applyPercentileClip(
@@ -23,9 +24,7 @@ def applyPercentileClip(
     np_types.NDArray
         Clipped data array.
     """
-    maxTraceAmplitude = np.percentile(
-        np.absolute(gatherAmplitudes),
-        percentile
-    )
-    clippedTraces = np.clip(gatherAmplitudes, a_min=-maxTraceAmplitude, a_max=maxTraceAmplitude)
+    # *** np.percentile(np.absolute(gatherAmplitudes), percentile), without sorting a copy
+    maxTraceAmplitude = absolutePercentile(gatherAmplitudes, percentile)
+    clippedTraces = clipAmplitudes(gatherAmplitudes, -maxTraceAmplitude, maxTraceAmplitude)
     return clippedTraces

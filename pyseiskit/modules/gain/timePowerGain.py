@@ -3,6 +3,7 @@ import numpy.typing as np_types
 
 from .contracts.TimePowerGainContract import TimePowerGainContract
 from ..math import customMath
+from ..native import kernels, getTraceLayout
 
 @TimePowerGainContract
 def applyTimePowerGain(
@@ -43,7 +44,14 @@ def applyTimePowerGain(
         customMath.pow(times, raisedTimes, precisePower)
         factor[positiveTimes] = raisedTimes
     factor = factor.astype(dataType)
-    
+
+    # *** float32 gathers: the same float32 products in one parallel pass, laid out as the input
+    layout = getTraceLayout(gatherAmplitudes)
+    if layout is not None:
+        gainedAmplitudes = np.empty_like(gatherAmplitudes)
+        kernels.scaleSamples(gatherAmplitudes, gainedAmplitudes, factor, *gatherAmplitudes.shape, layout)
+        return gainedAmplitudes
+
     # Broadcast time factor across all traces
     # factor has shape (samples,), gatherAmplitudes has shape (samples, traces)
     # We expand dimensions of factor to (samples, 1) to broadcast correctly.

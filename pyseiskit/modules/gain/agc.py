@@ -4,6 +4,7 @@ import numpy as np
 import numpy.typing as np_types
 
 from .contracts import AutomaticGainContract
+from ..native import kernels, getTraceLayout
 
 # *** SU rounds the window to the nearest sample count: NINT(x) = int(x + 0.5) for x > 0
 NEAREST_INTEGER_OFFSET = 0.5
@@ -77,6 +78,14 @@ def applyAGC(
     if halfWindowSamples < 1:
         raise ValueError(f"wagc={wagc} gives an empty half window.")
     rampOffStart = numberSamples - halfWindowSamples
+
+    # *** float32 gathers: the same float32 window sums, in the same order, in C (vectorized
+    # *** over samples, parallel over traces)
+    layout = getTraceLayout(amplitudes)
+    if layout is not None:
+        gainedAmplitudes = np.empty((numberSamples, numberTraces), dtype=dataType)
+        kernels.agc(amplitudes, gainedAmplitudes, numberSamples, numberTraces, layout, halfWindowSamples)
+        return gainedAmplitudes
 
     # *** how many samples SU divides each window's sum by
     windowLengths = np.empty(numberSamples, dtype=dataType)

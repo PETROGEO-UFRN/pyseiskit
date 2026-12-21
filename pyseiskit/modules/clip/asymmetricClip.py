@@ -2,6 +2,7 @@ import numpy as np
 from numpy import typing as np_types
 
 from .contracts.AsymmetricClip import AsymmetricClipContract
+from ..native import clipAmplitudes
 
 @AsymmetricClipContract
 def applyAsymmetricClip(
@@ -26,5 +27,6 @@ def applyAsymmetricClip(
     np_types.NDArray
         Clipped data array.
     """
-    clippedTraces = np.clip(gatherAmplitudes, a_min=lowerLimit, a_max=upperLimit)
+    # *** np.clip, in one parallel pass for float32 data
+    clippedTraces = clipAmplitudes(gatherAmplitudes, lowerLimit, upperLimit)
     return clippedTraces
