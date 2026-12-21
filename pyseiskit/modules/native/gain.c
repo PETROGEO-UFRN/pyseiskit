@@ -3,6 +3,7 @@
 #include "native.h"
 
 #include <math.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -10,9 +11,9 @@
 #define MINIMUM_ITEMS_PER_THREAD (1 << 18)
 /* traces gained together by the AGCs: their results are written to the sample-major output
  * one row of this many traces at a time */
-#define AGC_TRACES_PER_BLOCK 16
+#define AGC_TRACES_PER_BLOCK 64
 /* samples whose windows are summed together, one per vector lane */
-#define AGC_LANES 64
+#define AGC_LANES 128
 
 static Py_ssize_t perThread(Py_ssize_t itemSize)
 {
@@ -318,18 +319,68 @@ static void sumWeightedWindows(const float *padded, Py_ssize_t numberSamples, Py
     }
 }
 
+/* (float)(numerator / sqrt(energy)) in double precision where `keep`, else +0.0: computed
+ * everywhere and masked with integer operations, so the loops vectorize (a select would be
+ * an FP branch the compiler keeps scalar) */
+static inline float gainOrZero(float numerator, float energy, int keep)
+{
+    float quotient = (float)((double)numerator / sqrt((double)energy));
+    uint32_t bits;
+    memcpy(&bits, &quotient, sizeof(bits));
+    bits &= -(uint32_t)(keep != 0);
+    memcpy(&quotient, &bits, sizeof(bits));
+    return quotient;
+}
+
+/* Gaussian AGC: gained = sample / sqrt(energy), 0 where the energy is 0 */
+NATIVE_MULTIVERSION
+static void divideByRoots(const float *samples, const float *energies, float *gained, Py_ssize_t count)
+{
+    for (Py_ssize_t i = 0; i < count; ++i)
+        gained[i] = gainOrZero(samples[i], energies[i], energies[i] != 0.0f);
+}
+
+/* AGC: the mean squares (window sums divided by SU's window lengths), then the gains */
+NATIVE_MULTIVERSION
+static void gainByMeanSquares(const float *samples, float *sums, const float *windowLengths, float *gained, Py_ssize_t numberSamples, Py_ssize_t half)
+{
+    const Py_ssize_t rampOffStart = numberSamples - half;
+    for (Py_ssize_t i = 0; i < numberSamples; ++i)
+        sums[i] = sums[i] / windowLengths[i];
+    /* SU zeroes samples whose window is all zeros; in the last half window, zero samples */
+    for (Py_ssize_t i = 0; i < rampOffStart; ++i)
+        gained[i] = gainOrZero(samples[i], sums[i], sums[i] != 0.0f);
+    for (Py_ssize_t i = rampOffStart; i < numberSamples; ++i)
+        gained[i] = gainOrZero(samples[i], sums[i], samples[i] != 0.0f);
+    /* SU gains the first sample with the sample right after the first half window */
+    gained[0] = gainOrZero(samples[half], sums[0], sums[0] != 0.0f);
+}
+
 static void agcRange(void *argument, Py_ssize_t begin, Py_ssize_t end, int gaussian)
 {
     const AGCContext *c = (const AGCContext *)argument;
     const Py_ssize_t ns = c->numberSamples, half = c->halfWindow;
     const Py_ssize_t paddedLength = ns + 2 * half + AGC_LANES;
+    /* the block's gains, one trace after another; rows apart by a little more than a trace,
+     * so the rows read together below don't share cache sets */
+    const Py_ssize_t blockStride = (ns + 15) / 16 * 16 + 16;
     float *samples = malloc((size_t)ns * sizeof(float));
     float *padded = calloc((size_t)paddedLength, sizeof(float));
     float *sums = malloc((size_t)ns * sizeof(float));
-    float *block = malloc((size_t)ns * AGC_TRACES_PER_BLOCK * sizeof(float));
-    if (!samples || !padded || !sums || !block)
-        abort(); /* a few KiB per thread */
+    float *windowLengths = malloc((size_t)ns * sizeof(float));
+    float *block = malloc((size_t)blockStride * AGC_TRACES_PER_BLOCK * sizeof(float));
+    if (!samples || !padded || !sums || !windowLengths || !block)
+        abort(); /* a few hundred KiB per thread */
+    /* how many samples SU divides each window's sum by */
     const Py_ssize_t rampOffStart = ns - half;
+    for (Py_ssize_t sample = 0; sample < ns; ++sample) {
+        if (sample < half)
+            windowLengths[sample] = (float)(half + sample);
+        else if (sample < rampOffStart)
+            windowLengths[sample] = (float)(2 * half);
+        else
+            windowLengths[sample] = (float)(2 * half - 1 - (sample - rampOffStart));
+    }
 
     for (Py_ssize_t firstTrace = begin; firstTrace < end; firstTrace += AGC_TRACES_PER_BLOCK) {
         Py_ssize_t blockTraces = end - firstTrace < AGC_TRACES_PER_BLOCK ? end - firstTrace : AGC_TRACES_PER_BLOCK;
@@ -338,43 +389,27 @@ static void agcRange(void *argument, Py_ssize_t begin, Py_ssize_t end, int gauss
             float *squares = padded + half;
             for (Py_ssize_t sample = 0; sample < ns; ++sample)
                 squares[sample] = samples[sample] * samples[sample];
-            float *gained = block + blockTrace * ns;
+            float *gained = block + blockTrace * blockStride;
             if (gaussian) {
                 sumWeightedWindows(padded, ns, half, c->weights, sums);
-                for (Py_ssize_t sample = 0; sample < ns; ++sample) {
-                    float energy = sums[sample];
-                    gained[sample] = energy != 0.0f ? (float)((double)samples[sample] / sqrt((double)energy)) : 0.0f;
-                }
+                divideByRoots(samples, sums, gained, ns);
             } else {
                 sumWindows(padded, ns, half, sums);
-                for (Py_ssize_t sample = 0; sample < ns; ++sample) {
-                    /* how many samples SU divides each window's sum by */
-                    float windowLength;
-                    if (sample < half)
-                        windowLength = (float)(half + sample);
-                    else if (sample < rampOffStart)
-                        windowLength = (float)(2 * half);
-                    else
-                        windowLength = (float)(2 * half - 1 - (sample - rampOffStart));
-                    float meanSquare = sums[sample] / windowLength;
-                    /* SU: the first sample is gained with the sample right after the first half
-                     * window; in the last half window, zero samples (not zero windows) stay 0 */
-                    double numerator = sample == 0 ? (double)samples[half] : (double)samples[sample];
-                    int gainable = sample < rampOffStart ? meanSquare != 0.0f : samples[sample] != 0.0f;
-                    gained[sample] = gainable ? (float)(numerator / sqrt((double)meanSquare)) : 0.0f;
-                }
+                gainByMeanSquares(samples, sums, windowLengths, gained, ns, half);
             }
         }
-        /* rows of the block into the sample-major output */
+        /* rows of the block into the sample-major output: each row reads the block's traces
+         * one sample further (lines that stay in cache) and writes one contiguous run */
         for (Py_ssize_t sample = 0; sample < ns; ++sample) {
             float *row = c->output + sample * c->numberTraces + firstTrace;
             for (Py_ssize_t blockTrace = 0; blockTrace < blockTraces; ++blockTrace)
-                row[blockTrace] = block[blockTrace * ns + sample];
+                row[blockTrace] = block[blockTrace * blockStride + sample];
         }
     }
     free(samples);
     free(padded);
     free(sums);
+    free(windowLengths);
     free(block);
 }
 

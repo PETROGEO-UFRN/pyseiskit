@@ -104,6 +104,11 @@ PyObject *native_stack(PyObject *self, PyObject *args);
 PyObject *native_mute(PyObject *self, PyObject *args);
 /* smoothing.c */
 PyObject *native_boxSmooth(PyObject *self, PyObject *args);
+/* wiggle.c */
+PyObject *native_wigglePatchesCount(PyObject *self, PyObject *args);
+PyObject *native_wigglePatchesFill(PyObject *self, PyObject *args);
+/* layout.c */
+PyObject *native_copyToSampleMajor(PyObject *self, PyObject *args);
 /* fk.c */
 PyObject *native_fkPad(PyObject *self, PyObject *args);
 PyObject *native_conjugate(PyObject *self, PyObject *args);

@@ -102,6 +102,8 @@ sources = [
     "pyseiskit/modules/native/traces.c",
     "pyseiskit/modules/native/smoothing.c",
     "pyseiskit/modules/native/fk.c",
+    "pyseiskit/modules/native/wiggle.c",
+    "pyseiskit/modules/native/layout.c",
 ]
 depends = ["pyseiskit/modules/native/native.h"]
 extra-compile-args = ["-O3", "-ffp-contract=off", "-fno-fast-math", "-fno-math-errno", "-pthread"]

@@ -5,6 +5,7 @@ from numpy import typing as np_types
 
 from .gainStrategies import gainStrategies
 from .contracts import GainKeyType, GainsDictType
+from ..native import copyArray
 
 def isValidGainKey(key: str) -> TypeGuard[GainKeyType]:
     return key in get_args(GainKeyType)
@@ -49,7 +50,8 @@ def applyGains(
     Returns: np_types.NDArray
         The gained data array.
     """
-    newData = data.copy()
+    # *** data.copy(), reordered in parallel for gathers read from SU files
+    newData = copyArray(data)
 
     # *** gains may come from untyped sources (e.g. UI bridges)
     if not isinstance(gains, Mapping):

@@ -1,5 +1,7 @@
 import numpy as np
 
+from . import kernels
+
 # *** layouts the native kernels read: 2D float32 arrays in this machine's byte order, with
 # *** each trace's samples next to each other (order 'F', as in SU files) or each sample's
 # *** traces next to each other (order 'C')
@@ -28,3 +30,21 @@ def isNativeFloatArray(array) -> bool:
         and array.dtype == np.float32
         and (array.flags.c_contiguous or array.flags.f_contiguous)
     )
+
+
+def copyArray(array):
+    """
+    array.copy(): the same values, in order 'C'. Float gathers in order 'F' (as read from SU
+    files) are reordered in parallel tiles instead of numpy's strided copy.
+    """
+    if (
+        type(array) is np.ndarray
+        and array.ndim == 2
+        and array.dtype in (np.float32, np.float64)
+        and array.flags.f_contiguous
+        and not array.flags.c_contiguous
+    ):
+        copiedArray = np.empty(array.shape, dtype=array.dtype)
+        kernels.copyToSampleMajor(array, copiedArray, *array.shape)
+        return copiedArray
+    return array.copy()

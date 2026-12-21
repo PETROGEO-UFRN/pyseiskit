@@ -21,6 +21,9 @@ static PyMethodDef methods[] = {
     {"stack", native_stack, METH_VARARGS, "sums of adjacent traces, divided by count ** power (float32)"},
     {"mute", native_mute, METH_VARARGS, "zeroes and tapers each trace from its mute sample (float32)"},
     {"boxSmooth", native_boxSmooth, METH_VARARGS, "2D moving average with truncated boxes (float32)"},
+    {"wigglePatchesCount", native_wigglePatchesCount, METH_VARARGS, "points of each trace's wiggle polygon"},
+    {"wigglePatchesFill", native_wigglePatchesFill, METH_VARARGS, "each trace's wiggle polygon, in order"},
+    {"copyToSampleMajor", native_copyToSampleMajor, METH_VARARGS, "order 'F' gather copied into an order 'C' one"},
     {NULL, NULL, 0, NULL}
 };
 
