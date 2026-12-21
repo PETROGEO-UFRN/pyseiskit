@@ -81,6 +81,94 @@ typedef struct {
     int traceMajor, kind;
 } StatisticsContext;
 
+/* ---- medians by radix selection on order keys ----
+ * A float's order key is an unsigned integer that sorts as the float does (NaNs aside):
+ * the magnitude's bits for |x|, or the bits with the sign flipped (all bits for negatives)
+ * for x. The value of a given rank is then found by bucketing keys between the smallest and
+ * largest, keeping only the bucket that holds the rank, until one key is left. Each pass is a
+ * plain loop over the keys; the selected key is one of the samples, so its float is exact. */
+#define MEDIAN_BUCKETS 1024
+#define MEDIAN_SMALL 16
+
+/* the trace's keys, their range, and whether it holds a NaN */
+NATIVE_MULTIVERSION
+static int orderKeys(const float *samples, uint32_t *keys, Py_ssize_t count, int magnitude, uint32_t *smallest, uint32_t *largest)
+{
+    uint32_t low = 0xffffffffu, high = 0;
+    int nanCount = 0;
+    for (Py_ssize_t i = 0; i < count; ++i) {
+        uint32_t bits;
+        memcpy(&bits, &samples[i], sizeof(bits));
+        uint32_t signMask = (uint32_t)((int32_t)bits >> 31);
+        uint32_t key = magnitude ? bits & MAGNITUDE_MASK : bits ^ (signMask | 0x80000000u);
+        nanCount += (bits & MAGNITUDE_MASK) > INFINITY_KEY;
+        keys[i] = key;
+        low = key < low ? key : low;
+        high = key > high ? key : high;
+    }
+    *smallest = low;
+    *largest = high;
+    return nanCount != 0;
+}
+
+static float keyToFloat(uint32_t key, int magnitude)
+{
+    uint32_t bits = magnitude ? key : (key & 0x80000000u ? key ^ 0x80000000u : ~key);
+    float value;
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+/* the key of the given rank (0 = smallest); `candidates` holds count items of scratch */
+static uint32_t selectKeyRank(const uint32_t *keys, Py_ssize_t count, Py_ssize_t rank, uint32_t low, uint32_t high, uint32_t *candidates)
+{
+    uint32_t counts[MEDIAN_BUCKETS];
+    const uint32_t *source = keys;
+    for (;;) {
+        if (low == high)
+            return low;
+        if (count <= MEDIAN_SMALL) {
+            /* a few keys left: insertion sort */
+            uint32_t sorted[MEDIAN_SMALL];
+            for (Py_ssize_t i = 0; i < count; ++i) {
+                uint32_t key = source[i];
+                Py_ssize_t j = i;
+                for (; j > 0 && sorted[j - 1] > key; --j)
+                    sorted[j] = sorted[j - 1];
+                sorted[j] = key;
+            }
+            return sorted[rank];
+        }
+        uint32_t span = high - low;
+        int shift = 0;
+        while ((span >> shift) >= MEDIAN_BUCKETS)
+            ++shift;
+        Py_ssize_t buckets = (Py_ssize_t)(span >> shift) + 1;
+        memset(counts, 0, (size_t)buckets * sizeof(uint32_t));
+        for (Py_ssize_t i = 0; i < count; ++i)
+            ++counts[(source[i] - low) >> shift];
+        Py_ssize_t bucket = 0, before = 0;
+        while (before + counts[bucket] <= rank)
+            before += counts[bucket++];
+        rank -= before;
+        /* the bucket's keys: copied once out of `keys`, then compacted in place */
+        uint32_t bucketKey = (uint32_t)bucket;
+        Py_ssize_t kept = 0;
+        for (Py_ssize_t i = 0; i < count; ++i) {
+            uint32_t key = source[i];
+            candidates[kept] = key;
+            kept += ((key - low) >> shift) == bucketKey;
+        }
+        uint32_t bucketLow = low + (bucketKey << shift);
+        uint32_t bucketHigh = bucketLow + ((1u << shift) - 1u);
+        bucketHigh = bucketHigh < bucketLow ? 0xffffffffu : bucketHigh; /* (the top bucket) */
+        high = bucketHigh < high ? bucketHigh : high;
+        low = bucketLow;
+        source = candidates;
+        count = kept;
+    }
+}
+
 static void statisticsRange(void *argument, Py_ssize_t begin, Py_ssize_t end, int thread)
 {
     (void)thread;
@@ -131,7 +219,9 @@ static void statisticsRange(void *argument, Py_ssize_t begin, Py_ssize_t end, in
     }
 
     float *values = malloc((size_t)(ns > 0 ? ns : 1) * sizeof(float));
-    if (values == NULL)
+    uint32_t *keys = malloc((size_t)(ns > 0 ? ns : 1) * sizeof(uint32_t));
+    uint32_t *candidates = malloc((size_t)(ns > 0 ? ns : 1) * sizeof(uint32_t));
+    if (values == NULL || keys == NULL || candidates == NULL)
         abort();
     for (Py_ssize_t trace = begin; trace < end; ++trace) {
         const float *samples;
@@ -156,29 +246,23 @@ static void statisticsRange(void *argument, Py_ssize_t begin, Py_ssize_t end, in
             statistic = (float)((double)sum / (double)ns);
         } else {
             /* np.median: the middle order statistic, or the mean of the two middle ones */
-            int nan = 0;
-            for (Py_ssize_t sample = 0; sample < ns; ++sample) {
-                float value = c->kind == STATISTIC_MEDIAN_MAGNITUDE ? fabsf(samples[sample]) : samples[sample];
-                nan |= isnan(value);
-                values[sample] = value;
-            }
+            const int magnitude = c->kind == STATISTIC_MEDIAN_MAGNITUDE;
+            uint32_t low, high;
+            int nan = orderKeys(samples, keys, ns, magnitude, &low, &high);
             Py_ssize_t middle = ns / 2;
             if (nan || ns == 0) {
                 needsNumpy = 1;
             } else {
-                selectKth(values, ns, middle);
-                float upper = values[middle];
+                float upper = keyToFloat(selectKeyRank(keys, ns, middle, low, high, candidates), magnitude);
+                /* *** np.median is np.mean of the middle value(s), a sum from +0.0: a zero
+                 * *** median is +0.0 whichever zeros are in the middle (adding +0.0 first changes
+                 * *** nothing else) */
                 if (ns % 2 == 1) {
-                    /* *** a zero's sign depends on which zero numpy's partition leaves there */
-                    needsNumpy = upper == 0.0f;
-                    statistic = upper;
+                    statistic = 0.0f + upper;
                 } else {
-                    float lower = values[0];
-                    for (Py_ssize_t i = 1; i < middle; ++i)
-                        lower = values[i] > lower ? values[i] : lower;
-                    needsNumpy = upper == 0.0f || lower == 0.0f;
+                    float lower = keyToFloat(selectKeyRank(keys, ns, middle - 1, low, high, candidates), magnitude);
                     /* the mean of two float32 values: float32 sum, divided by 2 in double */
-                    float sum = lower + upper;
+                    float sum = (0.0f + lower) + upper;
                     statistic = (float)((double)sum / 2.0);
                 }
             }
@@ -187,6 +271,8 @@ static void statisticsRange(void *argument, Py_ssize_t begin, Py_ssize_t end, in
         c->needsNumpy[trace] = needsNumpy;
     }
     free(values);
+    free(keys);
+    free(candidates);
 }
 
 /* traceStatistics(input, statistics, needsNumpy, numberSamples, numberTraces, traceMajor, kind):

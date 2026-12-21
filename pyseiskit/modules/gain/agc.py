@@ -4,7 +4,7 @@ import numpy as np
 import numpy.typing as np_types
 
 from .contracts import AutomaticGainContract
-from ..native import kernels, getTraceLayout
+from ..native import kernels, getTraceLayout, empty
 
 # *** SU rounds the window to the nearest sample count: NINT(x) = int(x + 0.5) for x > 0
 NEAREST_INTEGER_OFFSET = 0.5
@@ -83,7 +83,7 @@ def applyAGC(
     # *** over samples, parallel over traces)
     layout = getTraceLayout(amplitudes)
     if layout is not None:
-        gainedAmplitudes = np.empty((numberSamples, numberTraces), dtype=dataType)
+        gainedAmplitudes = empty((numberSamples, numberTraces), dataType)
         kernels.agc(amplitudes, gainedAmplitudes, numberSamples, numberTraces, layout, halfWindowSamples)
         return gainedAmplitudes
 

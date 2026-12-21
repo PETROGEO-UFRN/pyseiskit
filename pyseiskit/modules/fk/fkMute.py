@@ -2,7 +2,7 @@ import numpy as np
 import numpy.typing as np_types
 
 from .contracts.FKMuteContract import FKMuteContract
-from ..native import kernels
+from ..native import kernels, emptyLike
 
 @FKMuteContract
 def applyFKMute(
@@ -20,7 +20,7 @@ def applyFKMute(
     """
     if type(complexFKSpectrum) is np.ndarray and complexFKSpectrum.flags.c_contiguous:
         # *** the copy in parallel
-        mutedFKSpectrum = np.empty_like(complexFKSpectrum)
+        mutedFKSpectrum = emptyLike(complexFKSpectrum)
         kernels.copy(complexFKSpectrum, mutedFKSpectrum)
     else:
         mutedFKSpectrum = complexFKSpectrum.copy()

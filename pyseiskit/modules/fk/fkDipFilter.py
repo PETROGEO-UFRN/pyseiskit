@@ -2,7 +2,7 @@ import numpy as np
 import numpy.typing as np_types
 
 from .contracts.FKDipFilterContract import FKDipFilterContract
-from ..native import kernels
+from ..native import kernels, empty
 
 def __isNativeFKInput(complexFKSpectrum, wavenumbers, frequencies) -> bool:
     # an order 'C' complex spectrum (frequencies x wavenumbers) with float64 axes
@@ -66,7 +66,7 @@ def applyFKDipFilter(
     if __isNativeFKInput(complexFKSpectrum, wavenumbers, safeFrequencies) and dipSlopesArray.ndim == 1 and len(dipSlopesArray) > 0:
         # *** the slowness grid, its interpolation and the product in one parallel pass,
         # *** with numpy's interp and complex multiply operations
-        filteredFKSpectrum = np.empty(complexFKSpectrum.shape, dtype=np.complex128)
+        filteredFKSpectrum = empty(complexFKSpectrum.shape, np.complex128)
         kernels.fkDipMultiply(complexFKSpectrum, filteredFKSpectrum, wavenumbers, safeFrequencies, dipSlopesArray, amplitudesArray)
         return filteredFKSpectrum
 

@@ -1,7 +1,7 @@
 import numpy as np
 from numpy import typing as np_types
 
-from ..native import absolutePercentile, isNativeFloatArray, kernels
+from ..native import absolutePercentile, isNativeFloatArray, kernels, emptyLike
 
 def __getMinimumTraceSpacing(offsetPosition: np_types.NDArray):
     # Calculate trace spacing robustly (median of non-zero absolute differences)
@@ -53,7 +53,7 @@ def rescaleDataForWiggle(
     if native:
         # *** float32 data: the division and the scaling below in one parallel pass, each
         # *** rounded to float32 as the two numpy operations
-        dataRescaled = np.empty_like(data)
+        dataRescaled = emptyLike(data)
         if data.shape[1] == 1:
             kernels.rescale(data, dataRescaled, float(divisor), 1.0, False)
         else:

@@ -5,7 +5,7 @@ import numpy.typing as np_types
 
 from .contracts import AutomaticGainContract
 from ..math import customMath
-from ..native import kernels, getTraceLayout
+from ..native import kernels, getTraceLayout, empty
 
 EPS: float = 3.8090232
 # *** SU rounds the window to the nearest sample count: NINT(x) = int(x + 0.5) for x > 0
@@ -57,11 +57,10 @@ def applyGAGC(
     gaussianWeights = np.empty_like(weightExponents)
     customMath.exp(weightExponents, gaussianWeights)
 
-    gainedAmplitudes = np.empty((numberSamples, numberTraces), dtype=dataType)
-
     # *** float32 gathers: the same float32 products and sums, in the same order, in C
     # *** (vectorized over samples, parallel over traces)
     layout = getTraceLayout(amplitudes)
+    gainedAmplitudes = (empty if layout is not None else np.empty)((numberSamples, numberTraces), dtype=dataType)
     if layout is not None:
         kernels.gagc(amplitudes, gainedAmplitudes, numberSamples, numberTraces, layout, halfWindowSamples, gaussianWeights)
         return gainedAmplitudes

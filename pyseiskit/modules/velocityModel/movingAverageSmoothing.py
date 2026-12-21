@@ -3,7 +3,7 @@ import numpy.typing as np_types
 import scipy.ndimage
 
 from .contracts import MovingAverageSmoothingContract
-from ..native import kernels, getTraceLayout
+from ..native import kernels, getTraceLayout, empty
 
 def computeBoxSums(velocityModel: np_types.NDArray, halfTimeSamples: int, halfCdps: int) -> np_types.NDArray:
     # *** mode='constant' with cval=0.0 drops the box positions outside the model from the sum
@@ -72,7 +72,7 @@ def applyMovingAverageSmoothing(
     if layout is not None and (halfTimeSamples != 0 or halfCdps != 0) and halfTimeSamples >= 0 and halfCdps >= 0:
         # *** float32 models: convolve1d's sums (double precision, its order) in parallel passes,
         # *** and the counts of model samples in each box computed, not summed
-        smoothedModel = np.empty(velocityModel.shape, dtype=np.float32)
+        smoothedModel = empty(velocityModel.shape, np.float32)
         kernels.boxSmooth(velocityModel, smoothedModel, *velocityModel.shape, layout, halfTimeSamples, halfCdps)
         return smoothedModel
 

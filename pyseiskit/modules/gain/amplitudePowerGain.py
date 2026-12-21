@@ -3,7 +3,7 @@ import numpy.typing as np_types
 
 from .contracts.AmplitudePowerGainContract import AmplitudePowerGainContract
 from ..math import customMath
-from ..native import kernels, isNativeFloatArray
+from ..native import kernels, isNativeFloatArray, emptyLike
 
 # *** powers SU computes without pow(), exactly: none for 1, sqrt for 0.5, val * |val| for 2
 IDENTITY_POWER = 1.0
@@ -48,13 +48,13 @@ def applyAmplitudePowerGain(
 
     if __isCloseTo(dataPower, IDENTITY_POWER):
         if native:
-            copiedAmplitudes = np.empty_like(gatherAmplitudes)
+            copiedAmplitudes = emptyLike(gatherAmplitudes)
             kernels.copy(gatherAmplitudes, copiedAmplitudes)
             return copiedAmplitudes
         return gatherAmplitudes.astype(dataType)
 
     if native:
-        gainedAmplitudes = np.empty_like(gatherAmplitudes)
+        gainedAmplitudes = emptyLike(gatherAmplitudes)
         if __isCloseTo(dataPower, SQUARE_ROOT_POWER):
             kernels.amplitudePower(gatherAmplitudes, gainedAmplitudes, NATIVE_SQUARE_ROOT, 0.5, 0.0)
         elif __isCloseTo(dataPower, SQUARE_POWER):

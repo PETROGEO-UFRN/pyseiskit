@@ -2,6 +2,7 @@ import numpy as np
 
 from . import kernels
 from .layout import getTraceLayout
+from .allocation import emptyLike
 
 # *** traceStatistics kinds and applyPerTrace operations (normalization.c)
 MAX_MAGNITUDE = 0
@@ -36,6 +37,6 @@ def applyPerTrace(gatherAmplitudes, values, operation):
     # gatherAmplitudes / values or gatherAmplitudes - values (one float32 value per trace),
     # in float32, laid out as the gather
     layout = getTraceLayout(gatherAmplitudes)
-    result = np.empty_like(gatherAmplitudes)
+    result = emptyLike(gatherAmplitudes)
     kernels.applyPerTrace(gatherAmplitudes, result, values, *gatherAmplitudes.shape, layout, operation)
     return result

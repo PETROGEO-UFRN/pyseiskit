@@ -6,7 +6,8 @@
  * (-ffp-contract=off, no fast-math): a fused multiply-add or a reordered sum would round
  * differently.
  *
- * Arrays reach the kernels through the buffer protocol (no numpy C API at build time).
+ * Arrays reach the kernels through the buffer protocol (no numpy C API at build time; the
+ * buffer cache in pool.c reaches numpy's allocator API at run time).
  * A gather is (samples x traces); `traceMajor` tells how it is laid out in memory:
  *   traceMajor = 1: each trace's samples next to each other (numpy order 'F', as in SU files),
  *                   sample s of trace t at t * numberSamples + s
@@ -109,6 +110,11 @@ PyObject *native_wigglePatchesCount(PyObject *self, PyObject *args);
 PyObject *native_wigglePatchesFill(PyObject *self, PyObject *args);
 /* layout.c */
 PyObject *native_copyToSampleMajor(PyObject *self, PyObject *args);
+/* pool.c */
+int initializePool(void);
+PyObject *native_usePool(PyObject *self, PyObject *args);
+PyObject *native_restoreAllocator(PyObject *self, PyObject *previous);
+PyObject *native_poolStatistics(PyObject *self, PyObject *args);
 /* fk.c */
 PyObject *native_fkPad(PyObject *self, PyObject *args);
 PyObject *native_conjugate(PyObject *self, PyObject *args);

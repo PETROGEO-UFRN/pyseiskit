@@ -4,7 +4,7 @@ import numpy as np
 import numpy.typing as np_types
 
 from .contracts import MuteContract
-from ..native import kernels, getTraceLayout
+from ..native import kernels, getTraceLayout, emptyLike
 
 # *** SU's NINT(x): rounds half away from zero, adding 0.5 in double precision
 NEAREST_INTEGER_OFFSET = 0.5
@@ -147,8 +147,8 @@ def applyMute(
 
     layout = getTraceLayout(gatherAmplitudes)
     if layout is not None:
-        # *** float32 gathers: the copy, the zeros and the taper in one parallel pass
-        mutedAmplitudes = np.empty_like(gatherAmplitudes)
+        # *** float32 gathers: the copy, the zeros and the taper in one parallel pass, laid out as the input
+        mutedAmplitudes = emptyLike(gatherAmplitudes)
         kernels.mute(gatherAmplitudes, mutedAmplitudes, numberSamples, numberTraces, layout, mutedSamples.astype(np.int64), taperWeights, muteBelow)
         return mutedAmplitudes
 

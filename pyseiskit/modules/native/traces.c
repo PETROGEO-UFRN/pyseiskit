@@ -151,6 +151,7 @@ typedef struct {
     const int64_t *mutedSamples; /* per trace */
     const float *taperWeights;
     Py_ssize_t taperSamples;
+    int outputZeroed; /* the output holds +0.0 everywhere already */
 } MuteContext;
 
 /* sample s of a trace whose mute length is m: zeroed, tapered or kept, as applyMute's numpy
@@ -196,9 +197,16 @@ static void muteRange(void *argument, Py_ssize_t begin, Py_ssize_t end, int thre
                 if (zeroStart > ns)
                     zeroStart = zeroEnd = ns;
             }
-            memcpy(out, in, (size_t)ns * sizeof(float));
-            if (zeroEnd > zeroStart)
-                memset(out + zeroStart, 0, (size_t)(zeroEnd - zeroStart) * sizeof(float));
+            if (zeroEnd <= zeroStart) {
+                memcpy(out, in, (size_t)ns * sizeof(float));
+            } else {
+                /* the samples around the zeros; the zeros themselves only when the output
+                 * isn't zeroed already (a fresh calloc's pages are) */
+                memcpy(out, in, (size_t)zeroStart * sizeof(float));
+                memcpy(out + zeroEnd, in + zeroEnd, (size_t)(ns - zeroEnd) * sizeof(float));
+                if (!c->outputZeroed)
+                    memset(out + zeroStart, 0, (size_t)(zeroEnd - zeroStart) * sizeof(float));
+            }
             for (Py_ssize_t k = 0; k < c->taperSamples; ++k) {
                 Py_ssize_t s = !c->below ? (Py_ssize_t)(m + k) : (Py_ssize_t)(ns - m - 1 - k);
                 if (s >= 0 && s < ns)
@@ -215,13 +223,14 @@ static void muteRange(void *argument, Py_ssize_t begin, Py_ssize_t end, int thre
     }
 }
 
-/* mute(input, output, numberSamples, numberTraces, traceMajor, mutedSamples, taperWeights, below) */
+/* mute(input, output, numberSamples, numberTraces, traceMajor, mutedSamples, taperWeights, below[, outputZeroed]) */
 PyObject *native_mute(PyObject *Py_UNUSED(self), PyObject *args)
 {
     PyObject *inputObject, *outputObject, *mutedObject, *weightsObject;
     Py_ssize_t numberSamples, numberTraces;
-    int traceMajor, below;
-    if (!PyArg_ParseTuple(args, "OOnnpOOp", &inputObject, &outputObject, &numberSamples, &numberTraces, &traceMajor, &mutedObject, &weightsObject, &below))
+    int traceMajor, below, outputZeroed = 0;
+    if (!PyArg_ParseTuple(args, "OOnnpOOp|p", &inputObject, &outputObject, &numberSamples, &numberTraces, &traceMajor, &mutedObject, &weightsObject, &below,
+                          &outputZeroed))
         return NULL;
     NativeBuffer input = {.acquired = 0}, output = {.acquired = 0}, muted = {.acquired = 0}, weights = {.acquired = 0};
     if (acquireBuffer(inputObject, &input, "f", 0) < 0 || acquireBuffer(outputObject, &output, "f", 1) < 0
@@ -233,7 +242,7 @@ PyObject *native_mute(PyObject *Py_UNUSED(self), PyObject *args)
     }
     {
         MuteContext context = {input.view.buf, output.view.buf, numberSamples, numberTraces, traceMajor, below, muted.view.buf,
-                               weights.view.buf, weights.count};
+                               weights.view.buf, weights.count, outputZeroed};
         Py_ssize_t items = traceMajor ? numberTraces : numberSamples;
         Py_ssize_t itemSize = traceMajor ? numberSamples : numberTraces;
         Py_ssize_t minimum = MINIMUM_ITEMS_PER_THREAD / (itemSize > 0 ? itemSize : 1);

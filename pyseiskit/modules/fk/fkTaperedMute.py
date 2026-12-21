@@ -3,7 +3,7 @@ import numpy.typing as np_types
 from typing import List
 
 from .contracts.FKTaperedMuteContract import FKTaperedMuteContract
-from ..native import kernels
+from ..native import kernels, empty
 
 @FKTaperedMuteContract
 def applyFKTaperedMute(
@@ -43,7 +43,7 @@ def applyFKTaperedMute(
     ):
         # *** the envelope below and the product in one parallel pass, with np.maximum's and
         # *** numpy's complex multiply operations
-        taperedFKSpectrum = np.empty(complexFKSpectrum.shape, dtype=np.complex128)
+        taperedFKSpectrum = empty(complexFKSpectrum.shape, np.complex128)
         kernels.fkEnvelopeMultiply(complexFKSpectrum, taperedFKSpectrum, wavenumberMultiplier, frequencyMultiplier)
         return taperedFKSpectrum
 

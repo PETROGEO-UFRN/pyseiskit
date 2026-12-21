@@ -24,9 +24,17 @@ static PyMethodDef methods[] = {
     {"wigglePatchesCount", native_wigglePatchesCount, METH_VARARGS, "points of each trace's wiggle polygon"},
     {"wigglePatchesFill", native_wigglePatchesFill, METH_VARARGS, "each trace's wiggle polygon, in order"},
     {"copyToSampleMajor", native_copyToSampleMajor, METH_VARARGS, "order 'F' gather copied into an order 'C' one"},
+    {"usePool", native_usePool, METH_NOARGS, "makes the buffer cache numpy's allocator; returns the previous one (None: no cache)"},
+    {"restoreAllocator", native_restoreAllocator, METH_O, "puts back the allocator usePool returned"},
+    {"poolStatistics", native_poolStatistics, METH_NOARGS, "(cached buffers, cached bytes, limit)"},
     {NULL, NULL, 0, NULL}
 };
 
 static struct PyModuleDef module = {PyModuleDef_HEAD_INIT, .m_name = "kernels", .m_size = -1, .m_methods = methods};
 
-PyMODINIT_FUNC PyInit_kernels(void) { return PyModule_Create(&module); }
+PyMODINIT_FUNC PyInit_kernels(void)
+{
+    if (initializePool() < 0)
+        return NULL;
+    return PyModule_Create(&module);
+}

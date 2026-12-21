@@ -3,7 +3,7 @@ import numpy.typing as np_types
 import scipy.fft
 from typing import Tuple
 from .constants import FFT_WORKERS
-from ..native import kernels, getTraceLayout
+from ..native import kernels, getTraceLayout, empty
 
 from .contracts.FKSpectrumContract import FKSpectrumContract
 
@@ -31,7 +31,7 @@ def computeFKSpectrum(
     layout = getTraceLayout(gatherAmplitudes)
     if layout is not None:
         # *** float32 gathers: the centering and the padding below in one parallel pass
-        paddedAmplitudes = np.empty((paddedSamplesLength, paddedTracesLength), dtype=np.float32, order="F")
+        paddedAmplitudes = empty((paddedSamplesLength, paddedTracesLength), np.float32, order="F")
         kernels.fkPad(gatherAmplitudes, paddedAmplitudes, numberSamples, numberTraces, layout, paddedSamplesLength, paddedTracesLength)
     else:
         # Apply spatial frequency centering trick (negate odd spatial traces) on original data

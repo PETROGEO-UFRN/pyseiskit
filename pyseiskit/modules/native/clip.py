@@ -2,6 +2,7 @@ import numpy as np
 
 from . import kernels
 from .layout import isNativeFloatArray
+from .allocation import emptyLike
 
 
 def clipAmplitudes(amplitudes, lowerLimit, upperLimit):
@@ -20,6 +21,6 @@ def clipAmplitudes(amplitudes, lowerLimit, upperLimit):
     with np.errstate(over="ignore"):
         lower = float(np.asarray(lowerLimit, dtype=resultType))
         upper = float(np.asarray(upperLimit, dtype=resultType))
-    clippedAmplitudes = np.empty_like(amplitudes, dtype=resultType)
+    clippedAmplitudes = emptyLike(amplitudes, dtype=resultType)
     kernels.clip(amplitudes, clippedAmplitudes, lower, upper)
     return clippedAmplitudes

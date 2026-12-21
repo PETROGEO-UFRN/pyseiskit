@@ -1,6 +1,7 @@
 import numpy as np
 
 from . import kernels
+from .allocation import empty
 
 # *** layouts the native kernels read: 2D float32 arrays in this machine's byte order, with
 # *** each trace's samples next to each other (order 'F', as in SU files) or each sample's
@@ -44,7 +45,7 @@ def copyArray(array):
         and array.flags.f_contiguous
         and not array.flags.c_contiguous
     ):
-        copiedArray = np.empty(array.shape, dtype=array.dtype)
+        copiedArray = empty(array.shape, array.dtype)
         kernels.copyToSampleMajor(array, copiedArray, *array.shape)
         return copiedArray
     return array.copy()
