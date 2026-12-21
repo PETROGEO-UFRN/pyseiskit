@@ -14,32 +14,37 @@ enum { STATISTIC_MAX_MAGNITUDE = 0, STATISTIC_MEAN_SQUARE = 1, STATISTIC_MEDIAN_
 enum { APPLY_DIVIDE = 0, APPLY_SUBTRACT = 1 };
 
 /* numpy's float32 pairwise sum (FLOAT_pairwise_sum), the order np.add.reduce adds a
- * contiguous axis in */
-static float pairwiseSum(const float *values, Py_ssize_t count)
-{
-    if (count < 8) {
-        float sum = 0.0f;
-        for (Py_ssize_t i = 0; i < count; ++i)
-            sum += values[i];
-        return sum;
+ * contiguous axis in; ADD is a plain or an ordered add (see orderedAddFloat) */
+#define PAIRWISE_SUM(name, ADD)                                                                        \
+    static float name(const float *values, Py_ssize_t count)                                           \
+    {                                                                                                  \
+        if (count < 8) {                                                                               \
+            float sum = 0.0f;                                                                          \
+            for (Py_ssize_t i = 0; i < count; ++i)                                                     \
+                sum = ADD(sum, values[i]);                                                             \
+            return sum;                                                                                \
+        }                                                                                              \
+        if (count <= PAIRWISE_BLOCK) {                                                                 \
+            float r[8];                                                                                \
+            for (int j = 0; j < 8; ++j)                                                                \
+                r[j] = values[j];                                                                      \
+            Py_ssize_t i;                                                                              \
+            for (i = 8; i < count - (count % 8); i += 8)                                               \
+                for (int j = 0; j < 8; ++j)                                                            \
+                    r[j] = ADD(r[j], values[i + j]);                                                   \
+            float sum = ADD(ADD(ADD(r[0], r[1]), ADD(r[2], r[3])), ADD(ADD(r[4], r[5]), ADD(r[6], r[7]))); \
+            for (; i < count; ++i)                                                                     \
+                sum = ADD(sum, values[i]);                                                             \
+            return sum;                                                                                \
+        }                                                                                              \
+        Py_ssize_t half = count / 2;                                                                   \
+        half -= half % 8;                                                                              \
+        return ADD(name(values, half), name(values + half, count - half));                             \
     }
-    if (count <= PAIRWISE_BLOCK) {
-        float r[8];
-        for (int j = 0; j < 8; ++j)
-            r[j] = values[j];
-        Py_ssize_t i;
-        for (i = 8; i < count - (count % 8); i += 8)
-            for (int j = 0; j < 8; ++j)
-                r[j] += values[i + j];
-        float sum = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
-        for (; i < count; ++i)
-            sum += values[i];
-        return sum;
-    }
-    Py_ssize_t half = count / 2;
-    half -= half % 8;
-    return pairwiseSum(values, half) + pairwiseSum(values + half, count - half);
-}
+
+#define PLAIN_ADD(a, b) ((a) + (b))
+PAIRWISE_SUM(pairwiseSum, PLAIN_ADD)
+PAIRWISE_SUM(orderedPairwiseSum, orderedAddFloat)
 
 #define MAGNITUDE_MASK 0x7fffffffu
 #define INFINITY_KEY 0x7f800000u
@@ -109,6 +114,17 @@ static void statisticsRange(void *argument, Py_ssize_t begin, Py_ssize_t end, in
             for (Py_ssize_t trace = begin; trace < end; ++trace)
                 running[trace] += row[trace] * row[trace];
         }
+        for (Py_ssize_t trace = begin; trace < end; ++trace) {
+            if (running[trace] != running[trace]) {
+                /* a NaN sum: again in order, for numpy's NaN bits */
+                float sum = c->input[trace] * c->input[trace];
+                for (Py_ssize_t sample = 1; sample < ns; ++sample) {
+                    float value = c->input[sample * ntr + trace];
+                    sum = orderedAddFloat(sum, value * value);
+                }
+                running[trace] = sum;
+            }
+        }
         for (Py_ssize_t trace = begin; trace < end; ++trace)
             running[trace] = (float)((double)running[trace] / (double)ns);
         return;
@@ -135,6 +151,8 @@ static void statisticsRange(void *argument, Py_ssize_t begin, Py_ssize_t end, in
             for (Py_ssize_t sample = 0; sample < ns; ++sample)
                 values[sample] = samples[sample] * samples[sample];
             float sum = 0.0f + pairwiseSum(values, ns);
+            if (sum != sum)
+                sum = orderedAddFloat(0.0f, orderedPairwiseSum(values, ns)); /* NaN bits as numpy's */
             statistic = (float)((double)sum / (double)ns);
         } else {
             /* np.median: the middle order statistic, or the mean of the two middle ones */

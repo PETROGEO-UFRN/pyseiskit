@@ -99,6 +99,9 @@ sources = [
     "pyseiskit/modules/native/gain.c",
     "pyseiskit/modules/native/amplitude.c",
     "pyseiskit/modules/native/normalization.c",
+    "pyseiskit/modules/native/traces.c",
+    "pyseiskit/modules/native/smoothing.c",
+    "pyseiskit/modules/native/fk.c",
 ]
 depends = ["pyseiskit/modules/native/native.h"]
 extra-compile-args = ["-O3", "-ffp-contract=off", "-fno-fast-math", "-fno-math-errno", "-pthread"]

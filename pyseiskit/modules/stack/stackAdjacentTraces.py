@@ -3,6 +3,7 @@ import numpy.typing as np_types
 from typing import Tuple
 
 from .contracts import StackAdjacentTracesContract
+from ..native import kernels, getTraceLayout
 
 TRACE_AXIS = 1
 
@@ -56,6 +57,20 @@ def stackAdjacentTraces(
     # *** each stack runs from the first trace of a key to the trace before the next key
     stackStarts = np.concatenate(([0], np.flatnonzero(traceKeys[1:] != traceKeys[:-1]) + 1))
     stackEnds = np.append(stackStarts[1:], numberTraces)
+
+    layout = getTraceLayout(gatherAmplitudes)
+    if layout is not None:
+        # *** float32 gathers: the same sums, counts and divisions, in one parallel pass
+        stackBoundaries = np.append(stackStarts, numberTraces).astype(np.int64)
+        divisors = None
+        if normalizationPower != 0.0:
+            # *** the divisor of each possible count, by the same np.power call (a table, not
+            # *** one power per sample)
+            possibleCounts = np.arange(int(np.max(np.diff(stackBoundaries))) + 1, dtype=np.int64)
+            divisors = np.power(possibleCounts, normalizationPower, out=np.ones(possibleCounts.shape), where=possibleCounts > 0)
+        stacks = np.empty((numberSamples, len(stackStarts)), dtype=np.float32, order="F")
+        kernels.stack(gatherAmplitudes, numberSamples, numberTraces, layout, stackBoundaries, stacks, divisors)
+        return traceKeys[stackStarts], stacks
 
     stackedAmplitudes = np.empty((len(stackStarts), numberSamples), dtype=stackType)
     nonZeroCounts = np.zeros((len(stackStarts), numberSamples), dtype=np.int64)

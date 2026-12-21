@@ -266,6 +266,16 @@ static void sumWindows(const float *padded, Py_ssize_t numberSamples, Py_ssize_t
         Py_ssize_t lanes = numberSamples - first < AGC_LANES ? numberSamples - first : AGC_LANES;
         memcpy(sums + first, accumulators, (size_t)lanes * sizeof(float));
     }
+    /* *** a NaN sum: added again in order, so it carries numpy's NaN bits (see orderedAddFloat);
+     * *** sums of numbers are the same in any operand order */
+    for (Py_ssize_t sample = 0; sample < numberSamples; ++sample) {
+        if (sums[sample] != sums[sample]) {
+            float sum = padded[sample];
+            for (Py_ssize_t offset = 1; offset < windowLength; ++offset)
+                sum = orderedAddFloat(sum, padded[sample + offset]);
+            sums[sample] = sum;
+        }
+    }
 }
 
 /* Gaussian weighted energy: the sample's square, then for each distance the weighted square
@@ -293,6 +303,18 @@ static void sumWeightedWindows(const float *padded, Py_ssize_t numberSamples, Py
         }
         Py_ssize_t lanes = numberSamples - first < AGC_LANES ? numberSamples - first : AGC_LANES;
         memcpy(sums + first, accumulators, (size_t)lanes * sizeof(float));
+    }
+    /* *** NaN sums again in order (see sumWindows) */
+    for (Py_ssize_t sample = 0; sample < numberSamples; ++sample) {
+        if (sums[sample] != sums[sample]) {
+            const float *center = padded + halfWindow + sample;
+            float sum = center[0];
+            for (Py_ssize_t distance = 1; distance < halfWindow; ++distance) {
+                sum = orderedAddFloat(sum, weights[distance] * center[-distance]);
+                sum = orderedAddFloat(sum, weights[distance] * center[distance]);
+            }
+            sums[sample] = sum;
+        }
     }
 }
 

@@ -3,6 +3,7 @@ import numpy.typing as np_types
 import scipy.ndimage
 
 from .contracts import MovingAverageSmoothingContract
+from ..native import kernels, getTraceLayout
 
 def computeBoxSums(velocityModel: np_types.NDArray, halfTimeSamples: int, halfCdps: int) -> np_types.NDArray:
     # *** mode='constant' with cval=0.0 drops the box positions outside the model from the sum
@@ -64,12 +65,20 @@ def applyMovingAverageSmoothing(
     if velocityModel.ndim != 2:
         raise ValueError("velocityModel must be a 2D array of shape (samples, cdps).")
 
+    halfTimeSamples = round(timeWindow / intervalTimeSamples) // 2
+    halfCdps = round(cdpWindow / intervalCdps) // 2
+
+    layout = getTraceLayout(velocityModel)
+    if layout is not None and (halfTimeSamples != 0 or halfCdps != 0) and halfTimeSamples >= 0 and halfCdps >= 0:
+        # *** float32 models: convolve1d's sums (double precision, its order) in parallel passes,
+        # *** and the counts of model samples in each box computed, not summed
+        smoothedModel = np.empty(velocityModel.shape, dtype=np.float32)
+        kernels.boxSmooth(velocityModel, smoothedModel, *velocityModel.shape, layout, halfTimeSamples, halfCdps)
+        return smoothedModel
+
     # *** convolve1d sums in float64 internally and stores in the model's dtype: float32 models
     # *** stay float32 (as precise, half the memory); integer models become float64
     velocityModel = np.array(velocityModel, dtype=np.result_type(velocityModel.dtype, np.float32))
-
-    halfTimeSamples = round(timeWindow / intervalTimeSamples) // 2
-    halfCdps = round(cdpWindow / intervalCdps) // 2
 
     # *** a 1 x 1 box averages each sample with itself
     if halfTimeSamples == 0 and halfCdps == 0:

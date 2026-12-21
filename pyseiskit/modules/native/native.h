@@ -28,6 +28,27 @@
 #define NATIVE_MULTIVERSION
 #endif
 
+/* *** NaN signs and payloads: x86 adds return the first operand's NaN (quieted) when both are
+ * *** NaN, and C lets the compiler swap the operands of +. These adds fix the order, so a NaN
+ * *** result carries the same bits as the numpy/scipy loop it replaces (sum = a + b) */
+static inline float orderedAddFloat(float a, float b)
+{
+    float sum = a + b;
+    return sum != sum ? (a != a ? a + a : b != b ? b + b : sum) : sum;
+}
+
+static inline double orderedAddDouble(double a, double b)
+{
+    double sum = a + b;
+    return sum != sum ? (a != a ? a + a : b != b ? b + b : sum) : sum;
+}
+
+static inline double orderedSubtractDouble(double a, double b)
+{
+    double difference = a - b;
+    return difference != difference ? (a != a ? a + a : b != b ? b + b : difference) : difference;
+}
+
 /* ---------- parallel.c ---------- */
 
 /* does [begin, end) of the work; thread: 0 to countThreads() - 1, one range each */
@@ -78,5 +99,16 @@ PyObject *native_rescale(PyObject *self, PyObject *args);
 /* normalization.c */
 PyObject *native_traceStatistics(PyObject *self, PyObject *args);
 PyObject *native_applyPerTrace(PyObject *self, PyObject *args);
+/* traces.c */
+PyObject *native_stack(PyObject *self, PyObject *args);
+PyObject *native_mute(PyObject *self, PyObject *args);
+/* smoothing.c */
+PyObject *native_boxSmooth(PyObject *self, PyObject *args);
+/* fk.c */
+PyObject *native_fkPad(PyObject *self, PyObject *args);
+PyObject *native_conjugate(PyObject *self, PyObject *args);
+PyObject *native_negateOddTraces(PyObject *self, PyObject *args);
+PyObject *native_fkDipMultiply(PyObject *self, PyObject *args);
+PyObject *native_fkEnvelopeMultiply(PyObject *self, PyObject *args);
 
 #endif

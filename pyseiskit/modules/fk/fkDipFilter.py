@@ -2,6 +2,21 @@ import numpy as np
 import numpy.typing as np_types
 
 from .contracts.FKDipFilterContract import FKDipFilterContract
+from ..native import kernels
+
+def __isNativeFKInput(complexFKSpectrum, wavenumbers, frequencies) -> bool:
+    # an order 'C' complex spectrum (frequencies x wavenumbers) with float64 axes
+    return (
+        type(complexFKSpectrum) is np.ndarray
+        and complexFKSpectrum.ndim == 2
+        and complexFKSpectrum.dtype in (np.complex64, np.complex128)
+        and complexFKSpectrum.flags.c_contiguous
+        and isinstance(wavenumbers, np.ndarray) and wavenumbers.dtype == np.float64
+        and isinstance(frequencies, np.ndarray) and frequencies.dtype == np.float64
+        and wavenumbers.shape == (complexFKSpectrum.shape[1],)
+        and frequencies.shape == (complexFKSpectrum.shape[0],)
+    )
+
 
 @FKDipFilterContract
 def applyFKDipFilter(
@@ -47,7 +62,14 @@ def applyFKDipFilter(
 
     # To avoid division by zero at f=0, we use a very small epsilon.
     safeFrequencies = np.where(frequencies == 0, 1e-12, frequencies)
-    
+
+    if __isNativeFKInput(complexFKSpectrum, wavenumbers, safeFrequencies) and dipSlopesArray.ndim == 1 and len(dipSlopesArray) > 0:
+        # *** the slowness grid, its interpolation and the product in one parallel pass,
+        # *** with numpy's interp and complex multiply operations
+        filteredFKSpectrum = np.empty(complexFKSpectrum.shape, dtype=np.complex128)
+        kernels.fkDipMultiply(complexFKSpectrum, filteredFKSpectrum, wavenumbers, safeFrequencies, dipSlopesArray, amplitudesArray)
+        return filteredFKSpectrum
+
     # Broadcast 1D coordinate arrays directly into a 2D grid
     apparentSlownessGrid = wavenumbers[None, :] / safeFrequencies[:, None]
 

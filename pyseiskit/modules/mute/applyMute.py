@@ -4,6 +4,7 @@ import numpy as np
 import numpy.typing as np_types
 
 from .contracts import MuteContract
+from ..native import kernels, getTraceLayout
 
 # *** SU's NINT(x): rounds half away from zero, adding 0.5 in double precision
 NEAREST_INTEGER_OFFSET = 0.5
@@ -130,7 +131,6 @@ def applyMute(
         raise ValueError("taperSamples can't be negative.")
 
     dataType = np.result_type(gatherAmplitudes.dtype, np.float32)
-    mutedAmplitudes = gatherAmplitudes.astype(dataType, copy=True)
     interval = np.float32(intervalTimeSamples)
     startTime = np.float32(firstSampleTime)
     taperWeights = __getTaperWeights(taperSamples)
@@ -145,6 +145,14 @@ def applyMute(
         traceEnd = startTime + np.float32(numberSamples) * interval
         mutedSamples = np.maximum(__roundLikeSU((traceEnd - traceTimes) / interval), 0)
 
+    layout = getTraceLayout(gatherAmplitudes)
+    if layout is not None:
+        # *** float32 gathers: the copy, the zeros and the taper in one parallel pass
+        mutedAmplitudes = np.empty_like(gatherAmplitudes)
+        kernels.mute(gatherAmplitudes, mutedAmplitudes, numberSamples, numberTraces, layout, mutedSamples.astype(np.int64), taperWeights, muteBelow)
+        return mutedAmplitudes
+
+    mutedAmplitudes = gatherAmplitudes.astype(dataType, copy=True)
     muteLengths, lengthOfTrace = np.unique(mutedSamples, return_inverse=True)
     if mutedAmplitudes.flags.f_contiguous and numberTraces >= MINIMUM_TRACES_PER_MUTE_LENGTH * len(muteLengths):
         # *** traces stored one after another (as in SU files): the traces of each mute length

@@ -13,6 +13,14 @@ static PyMethodDef methods[] = {
     {"rescale", native_rescale, METH_VARARGS, "output = input / divisor (* multiplier) (float32)"},
     {"traceStatistics", native_traceStatistics, METH_VARARGS, "per-trace max |x|, mean square or median (float32)"},
     {"applyPerTrace", native_applyPerTrace, METH_VARARGS, "output = input / or - values[trace] (float32)"},
+    {"fkPad", native_fkPad, METH_VARARGS, "f-k padding: odd traces negated, zeros, order 'F' (float32)"},
+    {"conjugate", native_conjugate, METH_VARARGS, "in-place complex conjugate"},
+    {"negateOddTraces", native_negateOddTraces, METH_VARARGS, "in-place sign flip of odd columns"},
+    {"fkDipMultiply", native_fkDipMultiply, METH_VARARGS, "spectrum * np.interp(k / f, slopes, amplitudes)"},
+    {"fkEnvelopeMultiply", native_fkEnvelopeMultiply, METH_VARARGS, "spectrum * np.maximum(fm[:, None], km[None, :])"},
+    {"stack", native_stack, METH_VARARGS, "sums of adjacent traces, divided by count ** power (float32)"},
+    {"mute", native_mute, METH_VARARGS, "zeroes and tapers each trace from its mute sample (float32)"},
+    {"boxSmooth", native_boxSmooth, METH_VARARGS, "2D moving average with truncated boxes (float32)"},
     {NULL, NULL, 0, NULL}
 };
 
