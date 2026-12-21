@@ -1,8 +1,8 @@
 [build-system]
 requires = [
-    "hatchling",
+    "setuptools>=74.1",
 ]
-build-backend = "hatchling.build"
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyseiskit"
@@ -61,7 +61,26 @@ dev = [
 [tool.uv.dependency-groups]
 benchmarks = { requires-python = ">=3.11" }
 
-[tool.hatch.build.targets.wheel]
-packages = [
-    "pyseiskit",
+[tool.setuptools.packages.find]
+include = [
+    "pyseiskit*",
 ]
+
+[tool.setuptools.package-data]
+"pyseiskit.modules.math" = [
+    "*.pyi",
+]
+
+# The C math modules: the C library's pow and exp in double precision. Strict floating point
+# (no fused multiply-add, no fast-math), so every operation rounds the same on every build.
+[[tool.setuptools.ext-modules]]
+name = "pyseiskit.modules.math.pow"
+sources = ["pyseiskit/modules/math/pow.c"]
+extra-compile-args = ["-O2", "-ffp-contract=off", "-fno-fast-math"]
+libraries = ["m"]
+
+[[tool.setuptools.ext-modules]]
+name = "pyseiskit.modules.math.exp"
+sources = ["pyseiskit/modules/math/exp.c"]
+extra-compile-args = ["-O2", "-ffp-contract=off", "-fno-fast-math"]
+libraries = ["m"]

@@ -2,6 +2,7 @@ import numpy as np
 import numpy.typing as np_types
 
 from .contracts.TimePowerGainContract import TimePowerGainContract
+from ..math import customMath
 
 @TimePowerGainContract
 def applyTimePowerGain(
@@ -10,7 +11,7 @@ def applyTimePowerGain(
     intervalTimeSamples: float
 ) -> np_types.NDArray:
     """
-    Apply a time-power gain (t^power) to the data.
+    Apply a time-power gain (t^power) to the data, as SU's `sugain tpow=` does.
 
     Parameters
     ----------
@@ -21,16 +22,27 @@ def applyTimePowerGain(
     intervalTimeSamples : float
         Time step between samples in seconds.
     """
-    timeVector = np.arange(gatherAmplitudes.shape[0]) * intervalTimeSamples
-    
-    # Handle t=0 by setting the factor to 0.0 to prevent domain errors for negative powers
-    # *** the power is only computed where t > 0: np.where would compute 0 ** power everywhere
-    # *** first, warning "divide by zero" for negative powers before discarding the result
-    factor = np.power(timeVector, power, out=np.zeros_like(timeVector), where=timeVector > 0.0)
-
     # *** keep the data's precision (float32 stays float32): the small float64 factor would
     # *** otherwise turn the whole result into float64, doubling its memory and time
-    factor = factor.astype(np.result_type(gatherAmplitudes.dtype, np.float32))
+    dataType = np.result_type(gatherAmplitudes.dtype, np.float32)
+
+    # *** like SU, times and power in the data's precision, t^power in double precision
+    timeVector = np.arange(gatherAmplitudes.shape[0], dtype=dataType) * dataType.type(intervalTimeSamples)
+    precisePower = float(dataType.type(power))
+
+    if power == 0.0:
+        # *** t^0 is 1 at every time, t = 0 included (SU leaves the data as it is)
+        factor = np.ones(timeVector.shape)
+    else:
+        # Handle t=0 by setting the factor to 0.0 to prevent domain errors for negative powers
+        # *** t^power with the C library's pow, as SU
+        factor = np.zeros(timeVector.shape, dtype=dataType)
+        positiveTimes = timeVector > 0.0
+        times = timeVector[positiveTimes]
+        raisedTimes = np.empty_like(times)
+        customMath.pow(times, raisedTimes, precisePower)
+        factor[positiveTimes] = raisedTimes
+    factor = factor.astype(dataType)
     
     # Broadcast time factor across all traces
     # factor has shape (samples,), gatherAmplitudes has shape (samples, traces)

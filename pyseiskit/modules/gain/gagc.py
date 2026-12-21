@@ -1,10 +1,16 @@
+import math
+
 import numpy as np
 import numpy.typing as np_types
-import scipy.ndimage
 
 from .contracts import AutomaticGainContract
+from ..math import customMath
 
 EPS: float = 3.8090232
+# *** SU rounds the window to the nearest sample count: NINT(x) = int(x + 0.5) for x > 0
+NEAREST_INTEGER_OFFSET = 0.5
+# *** traces gained together: their sums stay in the CPU cache while every distance is added
+TRACES_PER_BLOCK = 64
 
 @AutomaticGainContract
 def applyGAGC(
@@ -13,45 +19,64 @@ def applyGAGC(
     intervalTimeSamples: float
 ) -> np_types.NDArray:
     """
-    Calculates Gaussian Automatic Gain Control (GAGC) of a seismic gather.
+    Calculates Gaussian Automatic Gain Control (GAGC) of a seismic gather, as SU's
+    `sugain gagc=1 wagc=2*wagc` does, value for value.
 
     Parameters
     ----------
     gatherAmplitudes : np_types.NDArray
         Array of gather amplitudes [2D array]
     wagc : float
-        Window length for AGC in seconds.
+        Half of the AGC window length in seconds (SU's wagc is the whole window).
     intervalTimeSamples : float
         Time step between samples in seconds.
     """
-    halfWindowSamples = round(wagc / intervalTimeSamples)
+    # *** float32 data is computed in float32, as SU does (other data in float64)
+    dataType = np.result_type(gatherAmplitudes.dtype, np.float32)
+    amplitudes = gatherAmplitudes.astype(dataType, copy=False)
+    numberSamples, numberTraces = amplitudes.shape
+
+    # *** SU: the whole window in samples, rounded to the nearest, then halved (rounding down)
+    windowRatio = dataType.type(2 * wagc) / dataType.type(intervalTimeSamples)
+    fullWindowSamples = math.floor(float(windowRatio) + NEAREST_INTEGER_OFFSET)
+    if fullWindowSamples > numberSamples:
+        raise ValueError(f"wagc={wagc} gives a window of {fullWindowSamples} samples, longer than the traces ({numberSamples}).")
+    halfWindowSamples = fullWindowSamples // 2
+    if halfWindowSamples < 1:
+        raise ValueError(f"wagc={wagc} gives an empty half window.")
 
     # *** Define the variance/decay of the Gaussian curve based on the window size
-    decayScalar = EPS / halfWindowSamples
+    # *** (SU divides in double precision and keeps the result in float)
+    decayScalar = dataType.type(EPS / halfWindowSamples)
+    decaySquared = decayScalar * decayScalar
 
-    # *** Array of relative distances from the center of the window
-    sampleOffsets = np.arange(-halfWindowSamples + 1, halfWindowSamples)
+    # *** Bell curve weight of each distance from the sample, in SU's precision
+    distances = np.arange(halfWindowSamples, dtype=dataType)
+    weightExponents = -(decaySquared * distances * distances)
+    gaussianWeights = np.empty_like(weightExponents)
+    customMath.exp(weightExponents, gaussianWeights)
 
-    # *** Bell curve weights using the decay scalar and distances
-    gaussianWeights = np.exp(
-        -((decayScalar**2) * sampleOffsets * sampleOffsets)
-    )
+    gainedAmplitudes = np.empty((numberSamples, numberTraces), dtype=dataType)
+    for firstTrace in range(0, numberTraces, TRACES_PER_BLOCK):
+        # *** one block of traces, each trace's samples next to each other in memory
+        traces = np.asfortranarray(amplitudes[:, firstTrace:firstTrace + TRACES_PER_BLOCK])
+        squares = traces * traces
+        weightedSquares = np.empty_like(squares)
 
-    # *** Moving energy average weighted by the Gaussian curve
-    localWeightedEnergy = scipy.ndimage.convolve1d(
-        gatherAmplitudes**2,
-        gaussianWeights,
-        mode='constant',
-        cval=0.0,
-        axis=0
-    )
+        # *** Moving energy sum weighted by the Gaussian curve: the sample itself (weight 1),
+        # *** then each distance on both sides, the earlier sample first, in SU's order
+        weightedEnergy = squares.copy()
+        for distance in range(1, halfWindowSamples):
+            np.multiply(squares, gaussianWeights[distance], out=weightedSquares)
+            weightedEnergy[distance:] += weightedSquares[:-distance]
+            weightedEnergy[:-distance] += weightedSquares[distance:]
 
-    # *** Extract Root Weighted Energy and apply gain
-    rootWeightedEnergy = np.sqrt(localWeightedEnergy)
-
-    return np.divide(
-        gatherAmplitudes, 
-        rootWeightedEnergy, 
-        out=np.zeros_like(gatherAmplitudes), 
-        where=rootWeightedEnergy!=0
-    )
+        # *** Extract Root Weighted Energy and apply gain, in double precision as in SU
+        gained = np.divide(
+            traces.astype(np.float64),
+            np.sqrt(weightedEnergy.astype(np.float64)),
+            out=np.zeros(traces.shape),
+            where=weightedEnergy != 0
+        )
+        gainedAmplitudes[:, firstTrace:firstTrace + TRACES_PER_BLOCK] = gained
+    return gainedAmplitudes

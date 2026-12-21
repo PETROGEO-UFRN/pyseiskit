@@ -3,6 +3,9 @@ __pycache__/
 *.py[cod]
 *$py.class
 
+# shared object extensions built in place (editable installs)
+*.so
+
 # Distribution / packaging
 build/
 develop-eggs/
