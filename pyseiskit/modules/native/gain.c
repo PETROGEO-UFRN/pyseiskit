@@ -166,8 +166,121 @@ static void squareRange(const float *in, float *out, Py_ssize_t count)
     }
 }
 
+/* ---- (float)pow(m, power) for float magnitudes m, without calling pow for most of them ----
+ *
+ * The result is a float32: (float)pow(m, power) is the float nearest the exact m ** power
+ * unless the exact value lies within pow's error (< 1 double ulp) of a midpoint between two
+ * floats. Here m ** power is approximated in double precision (exp2(power * log2(m)), relative
+ * error below 2^-43); when the approximation is farther than 2^-38 of itself from every
+ * midpoint, the exact value and pow's both round to the same float as the approximation,
+ * which is then the result, bit for bit. Otherwise (about 1 in 16000 samples), and for zeros,
+ * subnormals, infinities, NaNs and results near the float range's ends, pow is called. */
+#define FAST_POWER_CHUNK 512
+#define LN2 0.6931471805599453094172321214581766
+#define INVERSE_LN2 1.4426950408889634073599246810018921
+#define MIDPOINT_MARGIN 3.637978807091713e-12 /* 2^-38 */
+/* |power| up to this: the log2 of the result is then within 2^-44 of the exact one */
+#define FAST_POWER_LIMIT 64.0
+
+/* *** no-trapping-math: lets the compiler evaluate this loop's comparisons for every lane
+ * *** (vectorized); FP results are the same, only exception flags are not kept */
+#if defined(__GNUC__) && !defined(__clang__)
+#define NATIVE_NO_TRAPPING __attribute__((optimize("no-trapping-math")))
+#else
+#define NATIVE_NO_TRAPPING
+#endif
+
+NATIVE_MULTIVERSION NATIVE_NO_TRAPPING
+static void approximatePowers(const float *in, float *raised, unsigned char *needsPow, Py_ssize_t count, double power)
+{
+    for (Py_ssize_t i = 0; i < count; ++i) {
+        uint32_t bits;
+        memcpy(&bits, &in[i], sizeof(bits));
+        bits &= 0x7fffffffu; /* the magnitude */
+        int32_t exponent = (int32_t)(bits >> 23) - 127;
+        /* the mantissa in [sqrt(1/2), sqrt(2)): log's series converges fastest around 1 */
+        uint32_t mantissaBits = (bits & 0x007fffffu) | 0x3f800000u;
+        float mantissaFloat;
+        memcpy(&mantissaFloat, &mantissaBits, sizeof(mantissaFloat));
+        double mantissa = (double)mantissaFloat;
+        int high = mantissa > 1.4142135623730951;
+        mantissa = mantissa * (high ? 0.5 : 1.0); /* (selects of values, no branches) */
+        exponent += high;
+        /* ln(m) = 2 atanh(s), s = (m - 1) / (m + 1), |s| < 0.1716: 13 odd terms */
+        double s = (mantissa - 1.0) / (mantissa + 1.0);
+        double s2 = s * s;
+        double series = 1.0 / 25.0;
+        series = series * s2 + 1.0 / 23.0;
+        series = series * s2 + 1.0 / 21.0;
+        series = series * s2 + 1.0 / 19.0;
+        series = series * s2 + 1.0 / 17.0;
+        series = series * s2 + 1.0 / 15.0;
+        series = series * s2 + 1.0 / 13.0;
+        series = series * s2 + 1.0 / 11.0;
+        series = series * s2 + 1.0 / 9.0;
+        series = series * s2 + 1.0 / 7.0;
+        series = series * s2 + 1.0 / 5.0;
+        series = series * s2 + 1.0 / 3.0;
+        series = series * s2 + 1.0;
+        double logMantissa = 2.0 * s * series;
+        double log2Magnitude = (double)exponent + logMantissa * INVERSE_LN2;
+        double t = power * log2Magnitude; /* log2 of the result */
+        /* 2^t = 2^n * e^(f ln 2), n the nearest integer, |f| <= 1/2 */
+        int okRange = (t > -125.5) & (t < 127.5);
+        uint64_t tBits;
+        memcpy(&tBits, &t, sizeof(tBits));
+        tBits &= -(uint64_t)okRange; /* t, or 0 outside the range (needsPow then) */
+        double clamped;
+        memcpy(&clamped, &tBits, sizeof(clamped));
+        double shifted = clamped + 6755399441055744.0; /* 2^52 + 2^51: rounds to an integer */
+        double nearest = shifted - 6755399441055744.0;
+        double g = (clamped - nearest) * LN2; /* |g| <= 0.5 ln 2 */
+        double e = 1.0 / 6227020800.0; /* Taylor series of e^g to g^13 */
+        e = e * g + 1.0 / 479001600.0;
+        e = e * g + 1.0 / 39916800.0;
+        e = e * g + 1.0 / 3628800.0;
+        e = e * g + 1.0 / 362880.0;
+        e = e * g + 1.0 / 40320.0;
+        e = e * g + 1.0 / 5040.0;
+        e = e * g + 1.0 / 720.0;
+        e = e * g + 1.0 / 120.0;
+        e = e * g + 1.0 / 24.0;
+        e = e * g + 1.0 / 6.0;
+        e = e * g + 0.5;
+        e = e * g + 1.0;
+        e = e * g + 1.0;
+        uint64_t shiftedBits; /* the integer n in its low bits */
+        memcpy(&shiftedBits, &shifted, sizeof(shiftedBits));
+        uint64_t scaleBits = (shiftedBits + 1023) << 52;
+        double scale;
+        memcpy(&scale, &scaleBits, sizeof(scale));
+        double approximation = e * scale;
+
+        /* the float it rounds to, and its distance to the midpoints on either side */
+        float rounded = (float)approximation;
+        uint32_t roundedBits;
+        memcpy(&roundedBits, &rounded, sizeof(roundedBits));
+        uint32_t upBits = roundedBits + 1, downBits = roundedBits - 1;
+        float up, down;
+        memcpy(&up, &upBits, sizeof(up));
+        memcpy(&down, &downBits, sizeof(down));
+        double residual = approximation - (double)rounded;
+        double halfUp = ((double)up - (double)rounded) * 0.5;
+        double halfDown = ((double)rounded - (double)down) * 0.5;
+        double margin = approximation * MIDPOINT_MARGIN;
+        int above = residual >= 0.0;
+        int safeAbove = residual < halfUp - margin, safeBelow = -residual < halfDown - margin;
+        int safe = (above & safeAbove) | ((1 - above) & safeBelow);
+        /* normal, finite, non-zero magnitudes only */
+        int okInput = (bits >= 0x00800000u) & (bits < 0x7f800000u);
+        raised[i] = rounded;
+        needsPow[i] = !(safe & okRange & okInput);
+    }
+}
+
 static void powerRange(void *argument, Py_ssize_t begin, Py_ssize_t end, int thread)
 {
+    (void)thread;
     const PowerContext *c = (const PowerContext *)argument;
     const float *in = c->input + begin;
     float *out = c->output + begin;
@@ -180,13 +293,30 @@ static void powerRange(void *argument, Py_ssize_t begin, Py_ssize_t end, int thr
         /* *** pow(x, 0) is 1 for every x, NaN included: no call needed */
         for (Py_ssize_t i = 0; i < count; ++i)
             out[i] = (in[i] == 0.0f && signbit(in[i])) ? c->negativeZeroResult : copysignf(1.0f, in[i]);
-    } else {
-        /* the C library's pow in double precision, rounded to float32, with the sample's sign */
-        const double power = c->power;
+    } else if (fabs(c->power) > FAST_POWER_LIMIT) {
+        /* (the approximation's error bound holds up to this power) */
         for (Py_ssize_t i = 0; i < count; ++i) {
             float value = in[i];
-            float raised = (float)pow((double)fabsf(value), power);
+            float raised = (float)pow((double)fabsf(value), c->power);
             out[i] = (value == 0.0f && signbit(value)) ? c->negativeZeroResult : copysignf(raised, value);
+        }
+    } else {
+        /* the C library's pow in double precision, rounded to float32, with the sample's sign
+         * (pow itself only where the approximation can't tell the float apart) */
+        const double power = c->power;
+        float raised[FAST_POWER_CHUNK];
+        unsigned char needsPow[FAST_POWER_CHUNK];
+        for (Py_ssize_t first = 0; first < count; first += FAST_POWER_CHUNK) {
+            Py_ssize_t chunk = count - first < FAST_POWER_CHUNK ? count - first : FAST_POWER_CHUNK;
+            const float *values = in + first;
+            approximatePowers(values, raised, needsPow, chunk, power);
+            for (Py_ssize_t i = 0; i < chunk; ++i)
+                if (needsPow[i])
+                    raised[i] = (float)pow((double)fabsf(values[i]), power);
+            for (Py_ssize_t i = 0; i < chunk; ++i) {
+                float value = values[i];
+                out[first + i] = (value == 0.0f && signbit(value)) ? c->negativeZeroResult : copysignf(raised[i], value);
+            }
         }
     }
 }
