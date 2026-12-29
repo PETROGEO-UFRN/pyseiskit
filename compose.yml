@@ -41,6 +41,7 @@ services:
       # *** The agent's own container and config
       - ./Makefile:/workspace/Makefile:ro
       - ./compose.yml:/workspace/compose.yml:ro
+      - ./compose.agent-runner.yml:/workspace/compose.agent-runner.yml:ro
       - ./.dockerignore:/workspace/.dockerignore:ro
       - ./docker:/workspace/docker:ro
       - ./.agents:/workspace/.agents:ro

@@ -10,7 +10,7 @@ running benchmarks against Seismic Unix and documenting them. Start it with `mak
 | repo root (`pyseiskit/`, `demos/`, `docs/`, `benchmarks/`, new folders) | read-write | the work itself |
 | `.git` | read-only | it is the host's checkout; the agent opens PRs from its own clone in its Hermes volume |
 | `.github/`, `pyproject.toml`, `uv.lock`, `README.md`, `LICENSE`, `.gitignore` | read-only | CI publishes to PyPI from them |
-| `Makefile`, `compose.yml`, `docker/`, `.dockerignore`, `.agents/` | read-only | its own container and config |
+| `Makefile`, `compose.yml`, `compose.agent-runner.yml`, `docker/`, `.dockerignore`, `.agents/` | read-only | its own container and config |
 | `.agents/hermes.yaml` | read-write | mounted as its Hermes config, so `hermes config set` works |
 | `benchmarks/data/` | read-only | benchmark datasets (contents gitignored) |
 
@@ -31,3 +31,22 @@ GitHub App).
 
 Jupyter, when started inside the container on port 8888, is reachable at
 `http://127.0.0.1:8888` on the host only.
+
+## Agent runner
+
+`make agent-runner` starts the same agent from its own compose file
+(`compose.agent-runner.yml`) and image (`docker/agent-runner.Dockerfile`), with two more
+permissions:
+
+- the host's cgroups: it runs as the container's root, in the host cgroup namespace, with
+  `/sys/fs/cgroup` read-write, so the benchmark measures from inside it as `make benchmark`
+  does;
+- every NVIDIA GPU of the host. The host needs the NVIDIA driver and the NVIDIA Container
+  Toolkit (podman: a CDI spec, `nvidia-ctk cdi generate`); without them the runner doesn't
+  start.
+
+Under rootless podman, the container's root is the host user. Under rootful docker it is
+the host's root: files it writes in the repo belong to root, and it can write every cgroup
+on the host. Its volumes (Claude login, venv, Hermes state) are its own, so log in to
+Claude again on its first start. It also publishes port 8888: run it or the agent, not
+both.
