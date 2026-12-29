@@ -1,4 +1,4 @@
-# The agent with access to the host's cgroups (benchmark measurements) and NVIDIA GPUs.
+# The agent with access to the host's cgroups (benchmark measurements).
 # Started with `make agent-runner`; the plain agent stays in compose.yml.
 name: pyseiskit-agent-runner
 
@@ -30,10 +30,6 @@ services:
     # *** GH_APP_ID for the GitHub App identity the agent opens PRs with
     env_file:
       - ./.secrets/agent.env
-    # *** Every NVIDIA GPU of the host, by its CDI name (docker 28.3+, podman 4.1+): needs the
-    # *** NVIDIA Container Toolkit and its CDI spec (`nvidia-ctk cdi list` shows nvidia.com/gpu=all)
-    devices:
-      - nvidia.com/gpu=all
     stdin_open: true
     tty: true
     ports:

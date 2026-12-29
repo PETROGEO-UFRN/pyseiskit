@@ -35,17 +35,10 @@ Jupyter, when started inside the container on port 8888, is reachable at
 ## Agent runner
 
 `make agent-runner` starts the same agent from its own compose file
-(`compose.agent-runner.yml`) and image (`docker/agent-runner.Dockerfile`), with two more
-permissions:
-
-- the host's cgroups: it runs as the container's root, in the host cgroup namespace, with
-  `/sys/fs/cgroup` read-write, so the benchmark measures from inside it as `make benchmark`
-  does;
-- every NVIDIA GPU of the host, by its CDI name (`nvidia.com/gpu=all`). The host needs the
-  NVIDIA driver, the NVIDIA Container Toolkit and its CDI spec (`nvidia-ctk cdi list`; if
-  empty, `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`), and docker 28.3+
-  or podman 4.1+ (older docker: `"features": {"cdi": true}` in `/etc/docker/daemon.json`);
-  without them the runner doesn't start.
+(`compose.agent-runner.yml`) and image (`docker/agent-runner.Dockerfile`), with access to
+the host's cgroups: it runs as the container's root, in the host cgroup namespace, with
+`/sys/fs/cgroup` read-write, so the benchmark measures from inside it as `make benchmark`
+does. It runs on the CPU only.
 
 Under rootless podman, the container's root is the host user. Under rootful docker it is
 the host's root: files it writes in the repo belong to root, and it can write every cgroup

@@ -31,7 +31,7 @@ agent:
 
 agent-runner:
 	@test -f .secrets/agent.env || { echo "Missing .secrets/agent.env, see docs/agentContainer.md"; exit 1; }
-	# The agent with the host's cgroups and NVIDIA GPUs, from its own compose file and image
+	# The agent with the host's cgroups, from its own compose file and image
 	$(COMPOSE) -f compose.agent-runner.yml $(HOST_CGROUP_FLAGS) up -d --build agent-runner
 	# Attach to it. Detach without stopping it with "ctrl + P + Q".
 	$(CONTAINER_ENGINE) attach pyseiskit-agent-runner
